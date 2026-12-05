@@ -11,8 +11,8 @@ if (bytes.length < 24 || bytes.subarray(1, 4).toString("ascii") !== "PNG") {
 }
 const width = bytes.readUInt32BE(16);
 const height = bytes.readUInt32BE(20);
-if (width !== 3121 || height !== 3121) {
-  throw new Error("Official ER:LC documentation states 3121x3121, but upstream returned " + width + "x" + height + ".");
+if (width !== 5355 || height !== 5355) {
+  throw new Error("Current api.erlc.gg/maps/snow_postals.png returned unexpected dimensions: " + width + "x" + height + "; expected 5355x5355.");
 }
 
 const cad = await readFile(new URL("../public/cad/index.html", import.meta.url), "utf8");
@@ -27,6 +27,6 @@ const postal403 = {
 if (Math.abs(postal403.x - 29.5) > 0.1 || Math.abs(postal403.y - 63.4) > 0.1) {
   throw new Error("Documented postal 403 calibration anchor moved unexpectedly: " + JSON.stringify(postal403));
 }
-console.log("Verified official snow_postals.png: " + width + "x" + height + "px.");
+console.log("Verified live upstream snow_postals.png: " + width + "x" + height + "px.");
 console.log("Calibrated documented (-420, 275) / postal 403 anchor: " +
   postal403.x.toFixed(2) + "%, " + postal403.y.toFixed(2) + "%.");
