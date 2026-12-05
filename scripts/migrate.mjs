@@ -42,7 +42,7 @@ try {
       // run may have applied the column but not recorded this migration.
       const columns = await client.execute("PRAGMA table_info(agency_roles)");
       if (columns.rows.some((row) => String(row.name) === "permissions_json")) {
-        sql = sql.replace(/ALTER TABLE agency_roles\\s+ADD COLUMN permissions_json TEXT NOT NULL DEFAULT '\\[\\]';?\\s*/i, "");
+        sql = sql.replace(/ALTER TABLE agency_roles\s+ADD COLUMN permissions_json TEXT NOT NULL DEFAULT '\[\]';?\s*/i, "");
       }
     }
     console.log(`Applying migration ${version}: ${file}`);
