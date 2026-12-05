@@ -40,9 +40,26 @@ try {
     if (version === "0002") {
       // SQLite ALTER TABLE ADD COLUMN is not idempotent. A previous interrupted
       // run may have applied the column but not recorded this migration.
-      const columns = await client.execute("PRAGMA table_info(agency_roles)");
-      if (columns.rows.some((row) => String(row.name) === "permissions_json")) {
+      const roleColumns = await client.execute("PRAGMA table_info(agency_roles)");
+      if (roleColumns.rows.some((row) => String(row.name) === "permissions_json")) {
         sql = sql.replace(/ALTER TABLE agency_roles\s+ADD COLUMN permissions_json TEXT NOT NULL DEFAULT '\[\]';?\s*/i, "");
+      }
+      const personnelTable = await client.execute({
+        sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'agency_personnel_actions'"
+      });
+      if (personnelTable.rows.length) {
+        const personnelColumns = await client.execute("PRAGMA table_info(agency_personnel_actions)");
+        const existingColumns = new Set(personnelColumns.rows.map((row) => String(row.name)));
+        const additions = [
+          ["appeal_note", "TEXT NOT NULL DEFAULT ''"],
+          ["appealed_at", "TEXT"],
+          ["appeal_reviewed_by", "TEXT"],
+          ["appeal_review_note", "TEXT NOT NULL DEFAULT ''"],
+          ["appeal_reviewed_at", "TEXT"]
+        ];
+        for (const [name, definition] of additions) {
+          if (!existingColumns.has(name)) await client.execute(`ALTER TABLE agency_personnel_actions ADD COLUMN ${name} ${definition}`);
+        }
       }
     }
     console.log(`Applying migration ${version}: ${file}`);
