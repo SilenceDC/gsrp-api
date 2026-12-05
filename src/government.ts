@@ -354,7 +354,7 @@ async function listApplications(request: Request, db: Db, env: GovernmentEnv, di
   if (!allowed) return response({ ok: false, error: "You do not have permission to review applications." }, 403);
   const result = await db.execute({
     sql: `SELECT id, agency_id, applicant_discord_id, applicant_roblox_username, application_status,
-      reviewer_discord_id, review_note, submitted_at, updated_at
+      reviewer_discord_id, review_note, answers_json, submitted_at, updated_at
       FROM agency_applications WHERE agency_id = ? ORDER BY submitted_at DESC LIMIT 200`,
     args: [agencyId]
   });
