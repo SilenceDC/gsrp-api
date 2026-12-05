@@ -162,8 +162,8 @@ jobs:
           const response = await fetch('https://discord.com/api/v10/applications/' + appId + '/guilds/' + guildId + '/commands', {
             method: 'PUT',
             headers: { authorization: 'Bot ' + token, 'content-type': 'application/json' },
-            body: JSON.stringify([{ name: 'verify', description: 'Verify your Roblox account' }])
+            body: JSON.stringify([\n    { name: 'verify', description: 'Verify your Roblox account' },\n    { name: 'ping', description: 'Check whether the GSRP bot is responding' }\n  ])
           });
           if (!response.ok) throw new Error('Discord command registration failed: HTTP ' + response.status + ' ' + await response.text());
-          console.log('Registered /verify in the GSRP test server.');
+          console.log('Registered /verify and /ping in the GSRP test server.');
           NODE
