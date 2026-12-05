@@ -477,6 +477,45 @@ async function readDocument(request: Request, db: Db, env: GovernmentEnv, discor
   return response({ ok: true, document: { ...doc, content } });
 }
 
+async function documentAccess(db: Db, env: GovernmentEnv, discordId: string | null, documentId: string): Promise<Response> {
+  const result = await db.execute({
+    sql: "SELECT id, agency_id, document_status, is_public FROM government_documents WHERE id = ?",
+    args: [documentId]
+  });
+  if (!result.rows.length) return response({ ok: false, error: "Document not found." }, 404);
+  const doc = result.rows[0];
+  const status = String(doc.document_status);
+  const publicPublished = status === "published" && Number(doc.is_public) === 1;
+  let admin = false;
+  let canRead = publicPublished;
+  let canEdit = false;
+  let canSubmit = false;
+  let canApprove = false;
+  let canPublish = false;
+  if (discordId) {
+    admin = await hasPlatformAdminAccess(db, env, discordId);
+    const agencyId = doc.agency_id ? String(doc.agency_id) : "";
+    if (admin) {
+      canRead = true;
+      canEdit = !["published", "archived"].includes(status);
+      canSubmit = ["draft", "rejected"].includes(status);
+      canApprove = status === "under_review";
+      canPublish = status === "approved";
+    } else if (agencyId) {
+      canRead = canRead || await hasAgencyPermission(db, discordId, agencyId, "documents.read");
+      canEdit = !["published", "archived"].includes(status) &&
+        await hasAgencyPermission(db, discordId, agencyId, "documents.edit");
+      canSubmit = ["draft", "rejected"].includes(status) &&
+        await hasAgencyPermission(db, discordId, agencyId, "documents.submit");
+      canApprove = status === "under_review" &&
+        await hasAgencyPermission(db, discordId, agencyId, "documents.approve");
+      canPublish = status === "approved" &&
+        await hasAgencyPermission(db, discordId, agencyId, "documents.publish");
+    }
+  }
+  return response({ ok: true, canRead, canEdit, canSubmit, canApprove, canPublish, public: publicPublished });
+}
+
 async function updateDocument(request: Request, db: Db, env: GovernmentEnv, discordId: string, documentId: string): Promise<Response> {
   const permission = await documentPermission(db, env, discordId, documentId, "documents.edit");
   if (!permission.document) return response({ ok: false, error: "Document not found." }, 404);
@@ -491,6 +530,9 @@ async function updateDocument(request: Request, db: Db, env: GovernmentEnv, disc
   const contentJson = body.content === undefined ? String(previous.content_json) :
     (typeof body.content === "string" ? JSON.stringify({ text: body.content }) : JSON.stringify(body.content));
   if (title.length < 3 || title.length > 180 || contentJson.length > 200000) return response({ ok: false, error: "Document title or content is invalid or too large." }, 400);
+  if (title === String(previous.title) && summary === String(previous.summary) && contentJson === String(previous.content_json)) {
+    return response({ ok: true, id: documentId, unchanged: true });
+  }
   const versionResult = await db.execute({ sql: "SELECT COALESCE(MAX(version_number), 0) AS latest FROM government_document_versions WHERE document_id = ?", args: [documentId] });
   const versionNumber = Number(versionResult.rows[0]?.latest ?? 0) + 1;
   const timestamp = now();
@@ -595,6 +637,8 @@ async function handleAuthenticated(
   if (pathname === "/api/v1/government/applications" && request.method === "GET") return listApplications(request, db, env, discordId);
   match = pathname.match(/^\/api\/v1\/government\/applications\/([A-Za-z0-9_-]{1,80})$/);
   if (match && request.method === "PATCH") return reviewApplication(request, db, env, discordId, match[1]);
+  match = pathname.match(/^\/api\/v1\/government\/documents\/([A-Za-z0-9_-]{1,80})\/access$/);
+  if (match && request.method === "GET") return documentAccess(db, env, discordId, match[1]);
   match = pathname.match(/^\/api\/v1\/government\/documents\/([A-Za-z0-9_-]{1,80})$/);
   if (match) {
     if (request.method === "GET") return readDocument(request, db, env, discordId, match[1]);
@@ -650,6 +694,12 @@ export async function handleGovernmentApi(
     }
     if (!discordId) {
       if (url.pathname === "/api/v1/government/agencies" && request.method === "GET") return listAgencies(db, env, null);
+      let publicMatch = url.pathname.match(/^\/api\/v1\/government\/documents\/([A-Za-z0-9_-]{1,80})\/access$/);
+      if (publicMatch && request.method === "GET") return documentAccess(db, env, null, publicMatch[1]);
+      publicMatch = url.pathname.match(/^\/api\/v1\/government\/documents\/([A-Za-z0-9_-]{1,80})$/);
+      if (publicMatch && request.method === "GET") return readDocument(request, db, env, null, publicMatch[1]);
+      publicMatch = url.pathname.match(/^\/api\/v1\/government\/documents\/([A-Za-z0-9_-]{1,80})\/(versions|comments)$/);
+      if (publicMatch && request.method === "GET") return documentSubresource(request, db, env, null, publicMatch[1], publicMatch[2]);
       return response({ ok: false, error: "Sign in with Discord to access this government feature." }, 401);
     }
     if (!(await verified(db, discordId))) return response({ ok: false, error: "Verify your Roblox account before accessing government administration." }, 403);
