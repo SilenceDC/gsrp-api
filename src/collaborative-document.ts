@@ -1,0 +1,125 @@
+import { DurableObject } from "cloudflare:workers";
+import * as Y from "yjs";
+import * as decoding from "lib0/decoding";
+import * as encoding from "lib0/encoding";
+import * as syncProtocol from "y-protocols/sync";
+
+export interface CollaborationEnv {}
+
+type ConnectionAttachment = { userId: string; documentId: string };
+
+const MAX_UPDATE_BYTES = 256 * 1024;
+const SNAPSHOT_INTERVAL = 100;
+
+export class CollaborativeDocument extends DurableObject<CollaborationEnv> {
+  private document: Y.Doc;
+  private updateCount = 0;
+
+  constructor(ctx: DurableObjectState, env: CollaborationEnv) {
+    super(ctx, env);
+    this.document = new Y.Doc();
+    ctx.blockConcurrencyWhile(async () => {
+      this.ctx.storage.sql.exec(`
+        CREATE TABLE IF NOT EXISTS document_updates (
+          sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+          update BLOB NOT NULL,
+          created_at TEXT NOT NULL
+        )
+      `);
+      this.ctx.storage.sql.exec(`
+        CREATE TABLE IF NOT EXISTS document_snapshot (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          state BLOB NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      `);
+      const snapshot = this.ctx.storage.sql.exec<{ state: ArrayBuffer }>(
+        "SELECT state FROM document_snapshot WHERE id = 1"
+      ).toArray()[0];
+      if (snapshot?.state) Y.applyUpdate(this.document, new Uint8Array(snapshot.state));
+      const updates = this.ctx.storage.sql.exec<{ update: ArrayBuffer }>(
+        "SELECT update FROM document_updates ORDER BY sequence ASC"
+      ).toArray();
+      for (const row of updates) Y.applyUpdate(this.document, new Uint8Array(row.update));
+      this.updateCount = updates.length;
+    });
+    this.document.on("update", (update: Uint8Array, origin: unknown) => {
+      if (origin === "remote") return;
+      this.ctx.storage.sql.exec(
+        "INSERT INTO document_updates (update, created_at) VALUES (?, ?)",
+        update,
+        new Date().toISOString()
+      );
+      this.updateCount += 1;
+      if (this.updateCount >= SNAPSHOT_INTERVAL) this.writeSnapshot();
+      const encoder = encoding.createEncoder();
+      encoding.writeVarUint(encoder, 0);
+      syncProtocol.writeUpdate(encoder, update);
+      const message = encoding.toUint8Array(encoder);
+      for (const socket of this.ctx.getWebSockets()) {
+        try { socket.send(message); } catch { /* A disconnected peer will reconnect and resync. */ }
+      }
+    });
+  }
+
+  private writeSnapshot(): void {
+    const state = Y.encodeStateAsUpdate(this.document);
+    this.ctx.storage.sql.exec(
+      "INSERT INTO document_snapshot (id, state, updated_at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at",
+      state,
+      new Date().toISOString()
+    );
+    this.ctx.storage.sql.exec("DELETE FROM document_updates");
+    this.updateCount = 0;
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+      return Response.json({ ok: false, error: "WebSocket upgrade required." }, { status: 426 });
+    }
+    const userId = request.headers.get("x-gsrp-user");
+    const documentId = request.headers.get("x-gsrp-document");
+    if (!userId || !documentId) return Response.json({ ok: false, error: "Authenticated document context required." }, { status: 401 });
+
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment({ userId, documentId } satisfies ConnectionAttachment);
+
+    const encoder = encoding.createEncoder();
+    encoding.writeVarUint(encoder, 0);
+    syncProtocol.writeSyncStep2(encoder, this.document);
+    server.send(encoding.toUint8Array(encoder));
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const bytes = typeof message === "string" ? new TextEncoder().encode(message) : new Uint8Array(message);
+    if (bytes.byteLength > MAX_UPDATE_BYTES) {
+      socket.close(1009, "Document update too large");
+      return;
+    }
+    try {
+      const decoder = decoding.createDecoder(bytes);
+      const messageType = decoding.readVarUint(decoder);
+      if (messageType !== 0) throw new Error("Unsupported collaboration message.");
+      const encoder = encoding.createEncoder();
+      encoding.writeVarUint(encoder, 0);
+      syncProtocol.readSyncMessage(decoder, encoder, this.document, "remote");
+      if (encoding.length(encoder) > 1) socket.send(encoding.toUint8Array(encoder));
+    } catch {
+      socket.close(1003, "Invalid collaboration message");
+    }
+  }
+
+  async webSocketClose(socket: WebSocket, code: number, reason: string): Promise<void> {
+    try {
+      if (code >= 1000 && code < 5000 && code !== 1005 && code !== 1006 && code !== 1015) socket.close(code, reason);
+      else socket.close();
+    } catch { /* The peer may already be gone. */ }
+  }
+
+  async webSocketError(socket: WebSocket): Promise<void> {
+    try { socket.close(1011, "Collaboration connection error"); } catch {}
+  }
+}
