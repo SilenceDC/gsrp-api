@@ -74,6 +74,25 @@ const $=id=>document.getElementById(id);
 const state={server:null,players:[],calls:[],mapUrl:"",lastSuccess:0,loading:false,incidents:[],zoom:1,panX:0,panY:0,placingIncident:false,pendingIncidentPoint:null,cadAccess:false,cadMigrationDone:false};
 const pageInfo={overview:["Overview","Government overview","Live server activity and field positions."],map:["Live Map","Live operations map","Live player positions and emergency-call locations."],players:["Players","Live player roster","Players currently connected to the ER:LC server."],calls:["Emergency Calls","Live emergency calls","Emergency calls currently active in ER:LC."]};
 function esc(value){return String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));}
+async function fetchRead(url,options={}){
+ let lastError;
+ for(let attempt=0;attempt<2;attempt++){
+  try{
+   const response=await fetch(url,{...options,signal:AbortSignal.timeout(8000)});
+   if(attempt===0&&(response.status===429||response.status===502||response.status===503||response.status===504)){
+    try{await response.body?.cancel();}catch{}
+    await new Promise(resolve=>setTimeout(resolve,200));
+    continue;
+   }
+   return response;
+  }catch(error){
+   lastError=error;
+   if(attempt===0)await new Promise(resolve=>setTimeout(resolve,150));
+  }
+ }
+ throw lastError||new Error("Request failed");
+}
+
 function setConnection(status,label){$("connection").className="connection "+status;$("connection-label").textContent=label;}
 function setCadAccess(status,message){
  const label=$("cad-access-label"),link=$("cad-auth");
@@ -86,7 +105,7 @@ function setCadAccess(status,message){
 }
 async function checkCadAccess(){
  try{
-  const response=await fetch("/api/v1/cad/access",{headers:{accept:"application/json"},cache:"no-store",signal:AbortSignal.timeout(10000)});
+  const response=await fetchRead("/api/v1/cad/access",{headers:{accept:"application/json"},cache:"no-store"});
   const payload=await response.json();
   if(response.ok&&payload.canUseCad){
    const newlyEnabled=!state.cadAccess;
@@ -163,7 +182,7 @@ async function migrateLegacyIncidents(){
 async function loadIncidents(){
  if(!state.cadAccess)return;
  try{
-  const response=await fetch("/api/v1/cad/incidents",{headers:{accept:"application/json"},cache:"no-store",signal:AbortSignal.timeout(10000)});
+  const response=await fetchRead("/api/v1/cad/incidents",{headers:{accept:"application/json"},cache:"no-store"});
   const payload=await response.json();
   if(!response.ok||!payload.ok)throw new Error(payload.error||"Could not load shared incidents.");
   state.incidents=Array.isArray(payload.incidents)?payload.incidents:[];
@@ -208,7 +227,7 @@ function renderCalls(){const calls=visibleCalls();$("call-count").textContent=St
 function renderPlayers(){const players=visiblePlayers();$("player-count").textContent=String(state.players.length);$("map-player-count").textContent=state.players.filter(playerPosition).length+" players plotted";const rows=players.map(p=>{const loc=p.Location||{};return '<tr><td><span class="player-name">'+esc(playerName(p.Player))+'</span></td><td>'+esc(p.Callsign||"—")+'</td><td>'+esc(p.Team||"Unknown")+'</td><td>'+esc(loc.PostalCode||"—")+'</td><td>'+esc([loc.BuildingNumber,loc.StreetName].filter(Boolean).join(" ")||"—")+'</td></tr>';}).join("");$("players-table").innerHTML=rows||'<tr><td colspan="5" class="empty">No players match this search.</td></tr>';const duty=state.players.filter(p=>String(p.Team||"").toLowerCase()!=="civilian").slice(0,8);$("overview-players").innerHTML=duty.length?duty.map(p=>'<div class="list-item"><div><strong>'+esc(playerName(p.Player))+'</strong><small>'+esc(p.Team||"Unknown")+'</small></div><div class="list-meta">'+esc(p.Callsign||"On duty")+'</div></div>').join(""):'<div class="empty">No non-civilian players are currently online.</div>';}
 function render(){const server=state.server||{};$("stat-players").textContent=String(server.CurrentPlayers??state.players.length);$("stat-calls").textContent=String(state.calls.length);$("stat-teams").textContent=String(new Set(state.players.filter(p=>String(p.Team||"").trim().toLowerCase()!=="civilian").map(p=>String(p.Team||"").trim()).filter(Boolean).map(team=>team.toLowerCase())).size);$("server-name").textContent=server.Name||"ER:LC private server";$("last-updated").textContent="Updated "+new Date(state.lastSuccess).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"});renderMap($("map-preview"));renderMap($("map-full"));renderPlayers();renderCalls();renderIncidents();}
 function loadMap(){state.mapUrl="/api/v1/map-image";renderMap($("map-preview"));renderMap($("map-full"));}
-async function refresh(){if(state.loading)return;state.loading=true;try{const response=await fetch("/api/v1/erlc/live",{headers:{accept:"application/json"},cache:"no-store",signal:AbortSignal.timeout(10000)});const payload=await response.json();if(!response.ok||!payload.ok)throw new Error(payload.error||"ER:LC API request failed.");state.server=payload.server||{};state.players=Array.isArray(payload.players)?payload.players:[];state.calls=Array.isArray(payload.emergencyCalls)?payload.emergencyCalls:[];state.lastSuccess=Date.now();setConnection("online","ER:LC CONNECTED");render();}catch(error){setConnection("error","ER:LC CONNECTION ERROR");if(!state.lastSuccess){$("map-preview").innerHTML='<div class="map-state">'+esc(error.message||"Unable to load ER:LC data.")+'</div>';$("map-full").innerHTML='<div class="map-state">'+esc(error.message||"Unable to load ER:LC data.")+'</div>';$("overview-players").innerHTML='<div class="empty">ER:LC data is unavailable.</div>';$("overview-calls").innerHTML='<div class="empty">ER:LC data is unavailable.</div>';$("players-table").innerHTML='<tr><td colspan="5" class="empty">ER:LC data is unavailable.</td></tr>';$("calls-list").innerHTML='<div class="empty">ER:LC data is unavailable.</div>';}}finally{state.loading=false;}}
+async function refresh(){if(state.loading)return;state.loading=true;try{const response=await fetchRead("/api/v1/erlc/live",{headers:{accept:"application/json"},cache:"no-store"});const payload=await response.json();if(!response.ok||!payload.ok)throw new Error(payload.error||"ER:LC API request failed.");state.server=payload.server||{};state.players=Array.isArray(payload.players)?payload.players:[];state.calls=Array.isArray(payload.emergencyCalls)?payload.emergencyCalls:[];state.lastSuccess=Date.now();setConnection("online","ER:LC CONNECTED");render();}catch(error){setConnection("error","ER:LC CONNECTION ERROR");if(!state.lastSuccess){$("map-preview").innerHTML='<div class="map-state">'+esc(error.message||"Unable to load ER:LC data.")+'</div>';$("map-full").innerHTML='<div class="map-state">'+esc(error.message||"Unable to load ER:LC data.")+'</div>';$("overview-players").innerHTML='<div class="empty">ER:LC data is unavailable.</div>';$("overview-calls").innerHTML='<div class="empty">ER:LC data is unavailable.</div>';$("players-table").innerHTML='<tr><td colspan="5" class="empty">ER:LC data is unavailable.</td></tr>';$("calls-list").innerHTML='<div class="empty">ER:LC data is unavailable.</div>';}}finally{state.loading=false;}}
 $("start-incident").addEventListener("click",()=>{state.placingIncident=!state.placingIncident;$("start-incident").classList.toggle("active",state.placingIncident);$("start-incident").textContent=state.placingIncident?"Click map to place…":"＋ Create incident";});
 $("cancel-incident").addEventListener("click",closeIncidentModal);
 $("close-incident").addEventListener("click",closeIncidentModal);
