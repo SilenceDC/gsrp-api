@@ -109,15 +109,20 @@ function parsePlayerId(player){const parts=String(player??"").split(":");return 
 function playerName(player){return String(player??"Unknown").split(":")[0];}
 function teamClass(team){const t=String(team??"").toLowerCase();if(t.includes("police"))return"police";if(t.includes("sheriff"))return"sheriff";if(t.includes("fire"))return"fire";if(t.includes("ems")||t.includes("medical"))return"ems";return"other";}
 function teamColor(team){return teamClass(team);}
-// ER:LC uses a centre-origin X/Z plane. The current official map is 5355px.
-// The coordinate-space span used by current ER:LC map integrations is 3121 units.
-// Convert game coordinates to image percentages instead of assuming 1:1 pixels.
-const ERLC_MAP_PIXELS = 5355;
-const ERLC_WORLD_COORDINATE_SPAN = 3121;
+// ER:LC coordinates originate at the map centre; X increases right and Z down.
+// The official snow_postals image is 3121px square. The world scale is calibrated
+// against the documented LocationX:-420, LocationZ:275 example at postal 403.
+// This corresponds to a 2048-unit world span across the official 3121px image.
+const ERLC_MAP_PIXELS = 3121;
+const ERLC_WORLD_COORDINATE_SPAN = 2048;
 function coordinatePercent(x,z){
- const px=(ERLC_MAP_PIXELS/2)+(Number(x)*ERLC_MAP_PIXELS/ERLC_WORLD_COORDINATE_SPAN);
- const py=(ERLC_MAP_PIXELS/2)+(Number(z)*ERLC_MAP_PIXELS/ERLC_WORLD_COORDINATE_SPAN);
+ const imageScale=ERLC_MAP_PIXELS/ERLC_WORLD_COORDINATE_SPAN;
+ const px=(ERLC_MAP_PIXELS/2)+(Number(x)*imageScale);
+ const py=(ERLC_MAP_PIXELS/2)+(Number(z)*imageScale);
  return{x:Math.max(0,Math.min(100,(px/ERLC_MAP_PIXELS)*100)),y:Math.max(0,Math.min(100,(py/ERLC_MAP_PIXELS)*100))};
+}
+function worldCoordinate(percent){
+ return Math.round(((Number(percent)/100)-0.5)*ERLC_WORLD_COORDINATE_SPAN);
 }
 function playerPosition(player){const loc=player&&player.Location;if(!loc)return null;const x=Number(loc.LocationX),z=Number(loc.LocationZ);if(!Number.isFinite(x)||!Number.isFinite(z))return null;return coordinatePercent(x,z);}
 function callPosition(call){const p=call&&call.Position;if(!Array.isArray(p)||p.length<2)return null;const x=Number(p[0]),z=Number(p[1]);if(!Number.isFinite(x)||!Number.isFinite(z))return null;return coordinatePercent(x,z);}
@@ -181,7 +186,7 @@ function bindMap(target){
  target.ondragstart=e=>{e.preventDefault();return false;};
  target.onpointerdown=e=>{if(e.target.closest(".map-controls"))return;if(e.button!==0)return;e.preventDefault();dragging=true;moved=false;startX=e.clientX;startY=e.clientY;originX=state.panX;originY=state.panY;target.classList.add("dragging");try{target.setPointerCapture(e.pointerId);}catch{}};
  target.onpointermove=e=>{if(!dragging)return;e.preventDefault();const dx=e.clientX-startX,dy=e.clientY-startY;if(Math.abs(dx)+Math.abs(dy)>4)moved=true;if(moved){state.panX=originX+dx;state.panY=originY+dy;applyMapTransform($("map-full"));applyMapTransform($("map-preview"));}};
- target.onpointerup=e=>{if(!dragging)return;e.preventDefault();dragging=false;target.classList.remove("dragging");if(!moved&&state.placingIncident){const stage=target.querySelector(".map-stage");const rect=stage.getBoundingClientRect();const point={x:Math.max(0,Math.min(100,(e.clientX-rect.left)/rect.width*100)),y:Math.max(0,Math.min(100,(e.clientY-rect.top)/rect.height*100))};state.placingIncident=false;$("start-incident").classList.remove("active");$("start-incident").textContent="＋ Create incident";openIncidentModal(point);}};
+ target.onpointerup=e=>{if(!dragging)return;e.preventDefault();dragging=false;target.classList.remove("dragging");if(!moved&&state.placingIncident){const stage=target.querySelector(".map-stage");const rect=stage.getBoundingClientRect();const point={x:Math.max(0,Math.min(100,(e.clientX-rect.left)/rect.width*100)),y:Math.max(0,Math.min(100,(e.clientY-rect.top)/rect.height*100))};point.coordinateX=worldCoordinate(point.x);point.coordinateZ=worldCoordinate(point.y);state.placingIncident=false;$("start-incident").classList.remove("active");$("start-incident").textContent="＋ Create incident";openIncidentModal(point);}};
  target.onpointercancel=()=>{dragging=false;target.classList.remove("dragging");};
  target.onwheel=e=>{
   e.preventDefault();
@@ -211,7 +216,7 @@ $("incident-modal").addEventListener("click",e=>{if(e.target===$("incident-modal
 $("incident-form").addEventListener("submit",async e=>{
  e.preventDefault();if(!state.pendingIncidentPoint||!state.cadAccess)return;
  const form=e.currentTarget,submitButton=form.querySelector('button[type="submit"]'),data=new FormData(form);
- const incident={title:String(data.get("title")||"").trim(),priority:String(data.get("priority")||"medium"),backup:data.get("backup")==="on",backupType:String(data.get("backupType")||"Police"),details:String(data.get("details")||"").trim(),postalCode:String(data.get("postalCode")||"").trim(),streetName:String(data.get("streetName")||"").trim(),x:state.pendingIncidentPoint.x,y:state.pendingIncidentPoint.y};
+ const incident={title:String(data.get("title")||"").trim(),priority:String(data.get("priority")||"medium"),backup:data.get("backup")==="on",backupType:String(data.get("backupType")||"Police"),details:String(data.get("details")||"").trim(),postalCode:String(data.get("postalCode")||"").trim(),streetName:String(data.get("streetName")||"").trim(),coordinateX:state.pendingIncidentPoint.coordinateX,coordinateZ:state.pendingIncidentPoint.coordinateZ,x:state.pendingIncidentPoint.x,y:state.pendingIncidentPoint.y};
  if(!incident.title)return;
  submitButton.disabled=true;submitButton.textContent="Saving…";
  try{
