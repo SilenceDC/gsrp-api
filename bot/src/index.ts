@@ -78,11 +78,10 @@ function response(content: string, components?: unknown[]) {
   return { type: 4, data: { content, flags: 64, ...(components ? { components } : {}) } };
 }
 
-async function followup(env: Env, interaction: Interaction, content: string): Promise<void> {
-  if (!env.DISCORD_BOT_TOKEN) return;
-  await fetch(`https://discord.com/api/v10/webhooks/${interaction.application_id}/${interaction.token}`, {
-    method: "POST",
-    headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, "content-type": "application/json" },
+async function editOriginal(interaction: Interaction, content: string): Promise<void> {
+  await fetch(`https://discord.com/api/v10/webhooks/${interaction.application_id}/${interaction.token}/messages/@original`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
     body: JSON.stringify({ content, flags: 64 })
   });
 }
@@ -181,11 +180,11 @@ async function verifyRobloxOwnership(env: Env, sessionId: string, discordId: str
   return `Roblox account @${account.name} successfully verified. Your Verified role has been assigned.`;
 }
 
-async function handleInteraction(interaction: Interaction, env: Env): Promise<Response> {
+async function handleInteraction(interaction: Interaction, env: Env, ctx: ExecutionContext): Promise<Response> {
   const discordId = interaction.member?.user?.id ?? interaction.user?.id;
   if (!discordId) return json(response("Could not identify your Discord account."));
   if (interaction.guild_id !== env.DISCORD_GUILD_ID) return json(response("Verification is only available in the GSRP test server."));
-  if (interaction.type === 2 && interaction.data?.name === "verify") {
+  if (interaction.type === 2 && interaction.data?.name === "ping") {\n    const createdAt = Number((BigInt(interaction.id) >> 22n) + 1420070400000n);\n    return json(response(`Pong! Worker response: **${Math.max(0, Date.now() - createdAt)}ms**.`));\n  }\n  if (interaction.type === 2 && interaction.data?.name === "verify") {
     if (interaction.channel_id !== env.DISCORD_VERIFY_CHANNEL_ID) {
       return json(response("Please use the verification channel to verify your account."));
     }
@@ -211,38 +210,40 @@ async function handleInteraction(interaction: Interaction, env: Env): Promise<Re
   if (interaction.type === 5 && interaction.data?.custom_id === "verify:username") {
     const username = interaction.data.components?.[0]?.components?.[0]?.value?.trim();
     if (!username) return json(response("Please enter your Roblox username."));
-    try {
-      const session = await createVerificationSession(env, discordId, username);
-      await env.VERIFY_SESSIONS.put(`verify-code:${session.sessionId}`, session.code.toUpperCase(), { expirationTtl: 600 });
-      return json({
-        type: 4,
-        data: {
-          content: `**Step 1:** Open [your Roblox profile](${session.profileUrl}).\n**Step 2:** Temporarily paste this exact code into your profile description:\n\n` +
-            `\`${session.code}\`\n\n**Step 3:** Save your Roblox profile, then click **I've added the code** below. This code expires in 10 minutes.\n\nDo not share this code with anyone.`,
-          flags: 64,
-          components: [{ type: 1, components: [{ type: 2, style: 3, label: "I've added the code", custom_id: `verify:check:${session.sessionId}` }] }]
-        }
-      });
-    } catch (error) {
-      return json(response(error instanceof Error ? error.message : "Could not start verification."));
-    }
+    ctx.waitUntil((async () => {
+      try {
+        const session = await createVerificationSession(env, discordId, username);
+        await env.VERIFY_SESSIONS.put(`verify-code:${session.sessionId}`, session.code.toUpperCase(), { expirationTtl: 600 });
+        await fetch(`https://discord.com/api/v10/webhooks/${interaction.application_id}/${interaction.token}/messages/@original`, {
+          method: "PATCH", headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            content: `**Step 1:** Open [your Roblox profile](${session.profileUrl}).\\n**Step 2:** Temporarily paste this exact code into your profile description:\\n\\n` +
+              `\`${session.code}\`\\n\\n**Step 3:** Save your Roblox profile, then click **I've added the code** below. This code expires in 10 minutes.\\n\\nDo not share this code with anyone.`,
+            components: [{ type: 1, components: [{ type: 2, style: 3, label: "I've added the code", custom_id: `verify:check:${session.sessionId}` }] }]
+          })
+        });
+      } catch (error) {
+        await editOriginal(interaction, error instanceof Error ? error.message : "Could not start verification.");
+      }
+    })());
+    return json({ type: 5, data: { flags: 64 } });
   }
   if (interaction.type === 3 && interaction.data?.custom_id?.startsWith("verify:check:")) {
     const sessionId = interaction.data.custom_id.slice("verify:check:".length);
-    const deferred = json({ type: 5, data: { flags: 64 } });
-    try {
-      const result = await verifyRobloxOwnership(env, sessionId, discordId);
-      await followup(env, interaction, result);
-    } catch (error) {
-      await followup(env, interaction, error instanceof Error ? error.message : "Verification failed.");
-    }
-    return deferred;
+    ctx.waitUntil((async () => {
+      try {
+        await editOriginal(interaction, await verifyRobloxOwnership(env, sessionId, discordId));
+      } catch (error) {
+        await editOriginal(interaction, error instanceof Error ? error.message : "Verification failed.");
+      }
+    })());
+    return json({ type: 5, data: { flags: 64 } });
   }
   return json(response("Unknown verification action."));
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/health")) {
       return json({ ok: true, service: "GSRP Discord Bot", status: "online", integration: env.DISCORD_PUBLIC_KEY ? "configured" : "awaiting_discord_public_key" });
@@ -254,6 +255,6 @@ export default {
     let interaction: Interaction;
     try { interaction = JSON.parse(body) as Interaction; } catch { return json({ ok: false, error: "Invalid JSON" }, 400); }
     if (interaction.type === 1) return json({ type: 1 });
-    return handleInteraction(interaction, env);
+    return handleInteraction(interaction, env, ctx);
   }
 };
