@@ -106,20 +106,20 @@ jobs:
             throw new Error("GSRP did not return any official ER:LC map images.");
           }
 
-          const imageResponse = await fetch(payload.maps[0]);
-          if (!imageResponse.ok) throw new Error("Could not fetch the first official ER:LC map image.");
+          const imageResponse = await fetch("https://gsrp-api.gsrp.workers.dev/api/v1/map-image");
+          if (!imageResponse.ok) throw new Error("Could not fetch the configured official ER:LC postal map.");
           const image = Buffer.from(await imageResponse.arrayBuffer());
           if (image.subarray(1, 4).toString("ascii") !== "PNG") {
-            throw new Error("The official ER:LC map response was not a PNG image.");
+            throw new Error("The configured official ER:LC map response was not a PNG image.");
           }
 
           const width = image.readUInt32BE(16);
           const height = image.readUInt32BE(20);
           if (width !== 5355 || height !== 5355) {
-            throw new Error(`Unexpected ER:LC map dimensions: ${width}x${height}; expected 5355x5355.`);
+            throw new Error(`Unexpected ER:LC postal map dimensions: ${width}x${height}; expected 5355x5355.`);
           }
 
-          console.log(`Verified ${payload.maps.length} official ER:LC map images. First image: ${width}x${height}px.`);
+          console.log(`Verified ${payload.maps.length} official ER:LC map images and configured snow_postals image: ${width}x${height}px.`);
           NODE
       - name: Verify live ER:LC server data
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.ERLC_SERVER_KEY != '' }}
