@@ -21,7 +21,7 @@ try {
 
   const directory = new URL("../migrations/", import.meta.url);
   const files = (await readdir(directory))
-    .filter((name) => /^\\d+_[a-z0-9_-]+\\.sql$/i.test(name))
+    .filter((name) => /^\d+_[a-z0-9_-]+\.sql$/i.test(name))
     .sort();
 
   for (const file of files) {
