@@ -91,13 +91,18 @@ async function hasAgencyPermission(db: Db, discordId: string, agencyId: string, 
   } catch { return false; }
 }
 
-async function ensureAgencyAccess(
-  db: Db, env: GovernmentEnv, discordId: string, agencyId: string, permission: string
-): Promise<boolean> {
+async function hasPlatformAdminAccess(db: Db, env: GovernmentEnv, discordId: string): Promise<boolean> {
   if (isPlatformAdmin(env, discordId)) {
     await ensurePlatformAdmin(db, discordId);
     return true;
   }
+  return hasPlatformRole(db, discordId);
+}
+
+async function ensureAgencyAccess(
+  db: Db, env: GovernmentEnv, discordId: string, agencyId: string, permission: string
+): Promise<boolean> {
+  if (await hasPlatformAdminAccess(db, env, discordId)) return true;
   return hasAgencyPermission(db, discordId, agencyId, permission);
 }
 
@@ -117,8 +122,7 @@ function parseJsonArray(value: unknown, maxItems: number): unknown[] | null {
 }
 
 async function listAgencies(db: Db, env: GovernmentEnv, discordId: string | null): Promise<Response> {
-  if (discordId && isPlatformAdmin(env, discordId)) {
-    await ensurePlatformAdmin(db, discordId);
+  if (discordId && await hasPlatformAdminAccess(db, env, discordId)) {
     const result = await db.execute("SELECT id, code, name, agency_type, visibility, agency_status, created_at FROM agencies ORDER BY name");
     return response({ ok: true, agencies: result.rows });
   }
@@ -141,8 +145,7 @@ async function listAgencies(db: Db, env: GovernmentEnv, discordId: string | null
 }
 
 async function createAgency(db: Db, env: GovernmentEnv, discordId: string, body: Record<string, unknown>): Promise<Response> {
-  if (!isPlatformAdmin(env, discordId)) return response({ ok: false, error: "Platform administrator permission required." }, 403);
-  await ensurePlatformAdmin(db, discordId);
+  if (!(await hasPlatformAdminAccess(db, env, discordId))) return response({ ok: false, error: "Platform administrator permission required." }, 403);
   const name = String(body.name ?? "").trim();
   const code = String(body.code ?? "").trim().toLowerCase();
   const agencyType = String(body.agencyType ?? "government").trim();
@@ -180,6 +183,56 @@ async function createAgency(db: Db, env: GovernmentEnv, discordId: string, body:
     return response({ ok: true, agency: { id: agencyId, code, name, agencyType, visibility } }, 201);
   } catch (error) {
     return response({ ok: false, error: error instanceof Error && error.message.includes("UNIQUE") ? "That agency code is already in use." : "Could not create agency." }, 500);
+  }
+}
+
+async function agencyRoles(request: Request, db: Db, env: GovernmentEnv, discordId: string, agencyId: string): Promise<Response> {
+  if (request.method === "GET") {
+    const allowed = await ensureAgencyAccess(db, env, discordId, agencyId, "agency.members.read");
+    if (!allowed) return response({ ok: false, error: "You do not have permission to view agency roles." }, 403);
+    const result = await db.execute({
+      sql: "SELECT id, role_key, name, permission_level, permissions_json FROM agency_roles WHERE agency_id = ? ORDER BY permission_level DESC, name",
+      args: [agencyId]
+    });
+    return response({ ok: true, roles: result.rows.map(row => {
+      let permissions: unknown[] = [];
+      try { permissions = JSON.parse(String(row.permissions_json ?? "[]")) as unknown[]; } catch {}
+      return { id: row.id, key: row.role_key, name: row.name, level: row.permission_level, permissions };
+    }) });
+  }
+  if (request.method !== "POST") return response({ ok: false, error: "Method not allowed." }, 405);
+  if (!(await ensureAgencyAccess(db, env, discordId, agencyId, "agency.roles.manage"))) {
+    return response({ ok: false, error: "You do not have permission to manage agency roles." }, 403);
+  }
+  const body = await readJson(request);
+  if (!body) return response({ ok: false, error: "Invalid role data." }, 400);
+  const name = String(body.name ?? "").trim();
+  const key = String(body.key ?? "").trim().toLowerCase();
+  const permissions = parseJsonArray(body.permissions, 40);
+  if (name.length < 2 || name.length > 60 || !/^[a-z0-9][a-z0-9_-]{1,39}$/.test(key) || !permissions) {
+    return response({ ok: false, error: "Role name, key or permissions are invalid." }, 400);
+  }
+  const allowedPermissions = new Set([
+    "agency.members.read", "agency.members.manage", "agency.roles.manage",
+    "documents.read", "documents.create", "documents.edit", "documents.submit", "documents.approve", "documents.publish",
+    "applications.manage", "applications.review", "personnel.read", "personnel.read_self", "personnel.write"
+  ]);
+  if (permissions.some(value => value !== "*" && !allowedPermissions.has(String(value)))) {
+    return response({ ok: false, error: "One or more role permissions are not supported." }, 400);
+  }
+  if (permissions.includes("*") && !(await hasPlatformAdminAccess(db, env, discordId))) {
+    return response({ ok: false, error: "Only a platform administrator can grant unrestricted agency permissions." }, 403);
+  }
+  const roleId = id();
+  try {
+    await db.execute({
+      sql: "INSERT INTO agency_roles (id, agency_id, role_key, name, permission_level, permissions_json) VALUES (?, ?, ?, ?, ?, ?)",
+      args: [roleId, agencyId, key, name, Math.max(0, Math.min(99, Number(body.level) || 0)), JSON.stringify(permissions.map(String))]
+    });
+    await audit(db, discordId, "agency.role.created", "agency", agencyId, { roleId, key, permissions });
+    return response({ ok: true, role: { id: roleId, key, name, permissions } }, 201);
+  } catch {
+    return response({ ok: false, error: "Could not create role. The role key may already be in use." }, 409);
   }
 }
 
@@ -370,7 +423,7 @@ async function createDocument(request: Request, db: Db, env: GovernmentEnv, disc
   const agencyId = body.agencyId ? String(body.agencyId) : "";
   if (agencyId) {
     if (!(await ensureAgencyAccess(db, env, discordId, agencyId, "documents.create"))) return response({ ok: false, error: "You do not have permission to create documents for this agency." }, 403);
-  } else if (!isPlatformAdmin(env, discordId)) {
+  } else if (!(await hasPlatformAdminAccess(db, env, discordId))) {
     return response({ ok: false, error: "Only a platform administrator can create a government-wide document." }, 403);
   }
   const title = String(body.title ?? "").trim();
@@ -402,7 +455,7 @@ async function documentPermission(db: Db, env: GovernmentEnv, discordId: string,
   const agencyId = doc.agency_id ? String(doc.agency_id) : "";
   const allowed = agencyId
     ? await ensureAgencyAccess(db, env, discordId, agencyId, permission)
-    : isPlatformAdmin(env, discordId);
+    : await hasPlatformAdminAccess(db, env, discordId);
   return { document: doc, allowed };
 }
 
@@ -417,7 +470,7 @@ async function readDocument(request: Request, db: Db, env: GovernmentEnv, discor
   if (!publicPublished) {
     if (!discordId) return response({ ok: false, error: "Sign in to view this document." }, 401);
     const permission = await documentPermission(db, env, discordId, documentId, "documents.read");
-    if (!permission.allowed && !isPlatformAdmin(env, discordId)) return response({ ok: false, error: "You do not have permission to view this document." }, 403);
+    if (!permission.allowed && !(await hasPlatformAdminAccess(db, env, discordId))) return response({ ok: false, error: "You do not have permission to view this document." }, 403);
   }
   let content: unknown = {};
   try { content = JSON.parse(String(doc.content_json)); } catch {}
@@ -516,13 +569,18 @@ async function documentSubresource(request: Request, db: Db, env: GovernmentEnv,
 async function handleAuthenticated(
   request: Request, db: Db, env: GovernmentEnv, discordId: string, pathname: string
 ): Promise<Response | null> {
+  if (pathname === "/api/v1/government/access" && request.method === "GET") {
+    return response({ ok: true, discordId, verified: true, platformAdmin: await hasPlatformAdminAccess(db, env, discordId) });
+  }
   if (pathname === "/api/v1/government/agencies" && request.method === "GET") return listAgencies(db, env, discordId);
   if (pathname === "/api/v1/government/agencies" && request.method === "POST") {
     const body = await readJson(request);
     return body ? createAgency(db, env, discordId, body) : response({ ok: false, error: "Invalid agency data." }, 400);
   }
 
-  let match = pathname.match(/^\/api\/v1\/government\/agencies\/([A-Za-z0-9_-]{1,80})\/members$/);
+  let match = pathname.match(/^\/api\/v1\/government\/agencies\/([A-Za-z0-9_-]{1,80})\/roles$/);
+  if (match) return agencyRoles(request, db, env, discordId, match[1]);
+  match = pathname.match(/^\/api\/v1\/government\/agencies\/([A-Za-z0-9_-]{1,80})\/members$/);
   if (match) return agencyMembers(request, db, env, discordId, match[1]);
   match = pathname.match(/^\/api\/v1\/government\/agencies\/([A-Za-z0-9_-]{1,80})\/application-form$/);
   if (match) return applicationForm(request, db, env, discordId, match[1]);
@@ -568,7 +626,7 @@ export async function handleGovernmentApi(
       });
       if (!discordId) return response({ ok: true, documents: result.rows });
       if (!(await verified(db, discordId))) return response({ ok: true, documents: result.rows });
-      if (isPlatformAdmin(env, discordId)) {
+      if (await hasPlatformAdminAccess(db, env, discordId)) {
         const all = await db.execute({
           sql: "SELECT id, agency_id, document_type, document_number, title, summary, document_status, is_public, updated_at, published_at FROM government_documents ORDER BY updated_at DESC LIMIT 200"
         });
@@ -616,7 +674,7 @@ export async function authorizeDocumentCollaboration(
     if (String(result.rows[0].document_status) === "published" || String(result.rows[0].document_status) === "archived") {
       return { allowed: false, status: 409, error: "Published or archived documents cannot be edited collaboratively." };
     }
-    if (isPlatformAdmin(env, discordId)) return { allowed: true };
+    if (await hasPlatformAdminAccess(db, env, discordId)) return { allowed: true };
     const agencyId = result.rows[0].agency_id ? String(result.rows[0].agency_id) : "";
     if (!agencyId || !(await hasAgencyPermission(db, discordId, agencyId, "documents.edit"))) {
       return { allowed: false, status: 403, error: "You do not have permission to edit this document." };
