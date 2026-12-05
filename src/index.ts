@@ -341,7 +341,7 @@ async function officialMapImages(): Promise<Response> {
       JSON.stringify({
         ok: true,
         source: "ER:LC Official Map Images",
-        imageSize: { width: 3121, height: 3121 },
+        imageSize: { width: 5355, height: 5355 },
         maps
       }),
       {
