@@ -130,6 +130,18 @@ export class CollaborativeDocument extends DurableObject<CollaborationEnv> {
     try {
       const decoder = decoding.createDecoder(bytes);
       const messageType = decoding.readVarUint(decoder);
+      if (messageType === 2) {
+        const initialText = decoding.readVarString(decoder);
+        const text = this.document.getText("content");
+        if (text.length === 0 && initialText.length > 0) {
+          this.document.transact(() => text.insert(0, initialText.slice(0, 100000)), socket);
+        }
+        const encoder = encoding.createEncoder();
+        encoding.writeVarUint(encoder, 0);
+        syncProtocol.writeSyncStep2(encoder, this.document);
+        socket.send(encoding.toUint8Array(encoder));
+        return;
+      }
       if (messageType === 0) {
         const encoder = encoding.createEncoder();
         encoding.writeVarUint(encoder, 0);
