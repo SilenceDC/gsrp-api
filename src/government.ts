@@ -128,7 +128,7 @@ async function listAgencies(db: Db, env: GovernmentEnv, discordId: string | null
   }
   if (!discordId) {
     const result = await db.execute({
-      sql: "SELECT id, code, name, agency_type FROM agencies WHERE visibility = 'public' AND agency_status = 'active' ORDER BY name"
+      sql: "SELECT a.id, a.code, a.name, a.agency_type FROM agencies a WHERE a.agency_status = 'active' AND (a.visibility = 'public' OR EXISTS (SELECT 1 FROM agency_application_forms f WHERE f.agency_id = a.id AND f.is_open = 1)) ORDER BY a.name"
     });
     return response({ ok: true, agencies: result.rows });
   }
@@ -274,20 +274,17 @@ async function agencyMembers(request: Request, db: Db, env: GovernmentEnv, disco
 
 async function applicationForm(request: Request, db: Db, env: GovernmentEnv, discordId: string | null, agencyId: string): Promise<Response> {
   if (request.method === "GET") {
+    const canManage = Boolean(discordId && await ensureAgencyAccess(db, env, discordId, agencyId, "applications.manage"));
     const result = await db.execute({
       sql: "SELECT id, agency_id, title, description, questions_json, is_open, updated_at FROM agency_application_forms WHERE agency_id = ?",
       args: [agencyId]
     });
-    if (!result.rows.length) return response({ ok: true, form: null });
+    if (!result.rows.length) return response({ ok: true, form: null, canManage });
     const form = result.rows[0];
-    if (Number(form.is_open) !== 1) {
-      if (!discordId || !(await ensureAgencyAccess(db, env, discordId, agencyId, "applications.manage"))) {
-        return response({ ok: true, form: null });
-      }
-    }
+    if (Number(form.is_open) !== 1 && !canManage) return response({ ok: true, form: null, canManage: false });
     let questions: unknown[] = [];
     try { questions = JSON.parse(String(form.questions_json)) as unknown[]; } catch {}
-    return response({ ok: true, form: { ...form, questions } });
+    return response({ ok: true, form: { ...form, questions }, canManage });
   }
   if (request.method !== "PUT" || !discordId) return response({ ok: false, error: "Sign in and use PUT to configure this form." }, 401);
   const allowed = await ensureAgencyAccess(db, env, discordId, agencyId, "applications.manage");
@@ -694,6 +691,8 @@ export async function handleGovernmentApi(
     }
     if (!discordId) {
       if (url.pathname === "/api/v1/government/agencies" && request.method === "GET") return listAgencies(db, env, null);
+      const applicationFormMatch = url.pathname.match(/^\/api\/v1\/government\/agencies\/([A-Za-z0-9_-]{1,80})\/application-form$/);
+      if (applicationFormMatch && request.method === "GET") return applicationForm(request, db, env, null, applicationFormMatch[1]);
       let publicMatch = url.pathname.match(/^\/api\/v1\/government\/documents\/([A-Za-z0-9_-]{1,80})\/access$/);
       if (publicMatch && request.method === "GET") return documentAccess(db, env, null, publicMatch[1]);
       publicMatch = url.pathname.match(/^\/api\/v1\/government\/documents\/([A-Za-z0-9_-]{1,80})$/);
