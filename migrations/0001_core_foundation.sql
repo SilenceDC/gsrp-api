@@ -105,7 +105,7 @@ CREATE TABLE IF NOT EXISTS incidents (
   priority TEXT NOT NULL DEFAULT 'normal'
     CHECK (priority IN ('low', 'normal', 'high', 'critical')),
   incident_status TEXT NOT NULL DEFAULT 'open'
-    CHECK (incident_status IN ('open', 'active', ' on_hold', 'closed', 'cancelled')),
+    CHECK (incident_status IN ('open', 'active', 'on_hold', 'closed', 'cancelled')),
   location_text TEXT,
   latitude REAL,
   longitude REAL,
