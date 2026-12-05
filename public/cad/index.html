@@ -4,306 +4,96 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b1220">
-<title>GSRP CAD | Georgia State Roleplay</title>
+<title>GSRP Government CAD</title>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap');
-:root{color-scheme:dark;--bg:#0b1220;--panel:#111c2c;--panel2:#142237;--panel3:#182a42;--line:#24364d;--muted:#8da0b8;--text:#eaf1f8;--soft:#c7d3e2;--blue:#5ca7ff;--blue2:#2c79d4;--green:#42c99a;--amber:#f4bd61;--red:#f47777;--purple:#a993ff;--shadow:0 12px 40px rgba(0,0,0,.24);font-family:'DM Sans',system-ui,sans-serif}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);min-height:100vh}button,input,select,textarea{font:inherit}button{cursor:pointer}a{color:inherit;text-decoration:none}
-.shell{min-height:100vh;display:grid;grid-template-columns:244px minmax(0,1fr)}
-.sidebar{background:#0d1726;border-right:1px solid var(--line);padding:22px 14px;display:flex;flex-direction:column;gap:28px;position:sticky;top:0;height:100vh}
-.brand{display:flex;align-items:center;gap:11px;padding:0 10px}.brand-mark{width:42px;height:42px;border-radius:13px;background:linear-gradient(145deg,#347bc8,#1b416f);display:grid;place-items:center;box-shadow:0 8px 20px #1e5a9845}.brand-mark svg{width:25px;height:25px}.brand-name{font:800 16px Manrope,sans-serif;letter-spacing:.08em}.brand-sub{font-size:9px;color:#8da4be;letter-spacing:.2em;margin-top:3px}
-.nav-label{color:#647a95;font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;padding:0 12px;margin:0 0 8px}.nav{display:grid;gap:5px}.nav button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:transparent;color:#9eb0c5;padding:11px 12px;border-radius:9px;text-align:left;font-size:13px;font-weight:600;transition:.18s}.nav button:hover{background:#17273a;color:#fff}.nav button.active{background:#183352;color:#eaf5ff;box-shadow:inset 3px 0 #62b1ff}.nav svg{width:17px;height:17px;opacity:.86}.nav .count{margin-left:auto;background:#254e77;color:#dcedff;font-size:10px;padding:3px 7px;border-radius:20px}
-.side-bottom{margin-top:auto;display:grid;gap:12px}.demo-card{border:1px solid #344d68;background:linear-gradient(145deg,#172d46,#122237);border-radius:12px;padding:13px}.demo-card strong{font-size:11px;letter-spacing:.12em;color:#9bcaff}.demo-card p{font-size:11px;line-height:1.55;color:#a8b8ca;margin:7px 0 0}.profile{display:flex;align-items:center;gap:10px;padding:10px;border-top:1px solid var(--line)}.avatar{width:32px;height:32px;border-radius:50%;background:#294767;color:#d7eaff;display:grid;place-items:center;font-size:11px;font-weight:800}.profile strong{font-size:12px;display:block}.profile small{font-size:10px;color:var(--muted)}
-main{min-width:0}.topbar{height:74px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 30px;background:#0d1726e8;position:sticky;top:0;z-index:5;backdrop-filter:blur(16px)}.crumb{font-size:12px;color:var(--muted)}.crumb b{color:#eaf1f8;font-weight:700}.top-actions{display:flex;align-items:center;gap:10px}.searchbox{height:36px;width:210px;border:1px solid var(--line);background:#101d2d;border-radius:8px;display:flex;align-items:center;padding:0 10px;gap:8px;color:#7890aa}.searchbox svg{width:15px}.searchbox input{width:100%;background:transparent;border:0;outline:0;color:var(--text);font-size:12px}.top-chip{display:flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid #5a492b;border-radius:7px;color:#f5cf82;font-size:10px;font-weight:800;letter-spacing:.09em;background:#31281b}.live-dot{height:7px;width:7px;background:#4ed5a3;border-radius:50%;box-shadow:0 0 0 4px #4ed5a320}
-.content{padding:25px 30px 38px;max-width:1800px;margin:auto}.page-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;margin-bottom:21px}.eyebrow{font-size:10px;color:#7f9bb9;letter-spacing:.18em;text-transform:uppercase;font-weight:800;margin-bottom:7px}.page-heading h1{font:800 25px Manrope,sans-serif;margin:0;letter-spacing:-.03em}.page-heading p{margin:6px 0 0;color:var(--muted);font-size:12px}.heading-actions{display:flex;gap:9px;align-items:center}
-.btn{border:1px solid var(--line);background:#17263a;color:#dce7f3;border-radius:8px;padding:10px 13px;font-size:11px;font-weight:700;display:inline-flex;align-items:center;gap:8px;transition:.15s}.btn:hover{background:#203650;border-color:#41658c}.btn.primary{border-color:#347ec5;background:#2468a9;color:white;box-shadow:0 6px 18px #1769ac35}.btn.primary:hover{background:#2e7ac1}.btn svg{width:14px;height:14px}.btn.small{padding:7px 10px;font-size:10px}.btn.danger{background:#3a2028;border-color:#6f3945;color:#ffb5b5}
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-bottom:16px}.stat{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:15px 16px;box-shadow:var(--shadow);min-width:0}.stat-top{display:flex;justify-content:space-between;align-items:center;color:#8fa4bd;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}.stat-icon{height:29px;width:29px;border-radius:8px;display:grid;place-items:center;background:#1b3654;color:#78baff}.stat-icon svg{width:15px}.stat-value{font:800 25px Manrope,sans-serif;margin:11px 0 3px;letter-spacing:-.03em}.stat-foot{font-size:10px;color:#8195ad}.stat-foot span{color:#5bd2a6}
-.workspace-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(330px,.9fr);gap:15px;align-items:start}.left-stack,.right-stack{display:grid;gap:15px;min-width:0}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:11px;box-shadow:var(--shadow);min-width:0;overflow:hidden}.panel-head{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px}.panel-title{font:700 12px Manrope,sans-serif;letter-spacing:.01em}.panel-sub{font-size:10px;color:var(--muted);margin-top:4px}.panel-tools{display:flex;align-items:center;gap:7px}
-.map-frame{height:365px;position:relative;background:#0d1823;overflow:hidden}
-.map-stage{position:absolute;height:100%;aspect-ratio:1/1;left:50%;top:0;transform:translateX(-50%);background:#152633;overflow:hidden;border-left:1px solid #263d4f;border-right:1px solid #263d4f}
-.official-map-image{width:100%;height:100%;display:block;object-fit:contain;user-select:none;pointer-events:none}
-.map-markers{position:absolute;inset:0}
-.map-call-marker{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:4px;padding:4px 6px;border:1px solid #e6ad58;border-radius:7px;background:#172333eF;color:#ffe1a6;font-size:8px;font-weight:800;box-shadow:0 2px 9px #0009;white-space:nowrap;cursor:pointer}
-.map-call-marker.critical{border-color:#f47777;color:#ffc0c0}.map-call-marker.high{border-color:#f4bd61;color:#ffe0a2}.map-call-marker.low{border-color:#7baeff;color:#c6ddff}
-.map-call-marker:hover{z-index:3;filter:brightness(1.2)}
-.map-marker-dot{width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 0 3px #ffffff18}
-.map-unit-marker{position:absolute;width:8px;height:8px;border-radius:50%;border:1.5px solid #e8f4ff;transform:translate(-50%,-50%);box-shadow:0 1px 5px #0009}
-.map-unit-marker.available{background:#69aef7}.map-unit-marker.enroute{background:#44d0a0}
-.map-stage .map-overlay{left:10px;top:10px}
-.map-stage .map-legend{right:10px;bottom:10px}
-.map-load-error{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:#b8c8d8;font-size:11px;background:#142332}
-@media(max-width:900px){.map-frame{height:320px}}
-@media(max-width:640px){.map-frame{height:260px}}.map-overlay{position:absolute;left:15px;top:14px;display:flex;gap:7px}.map-tag{background:#0d1a2bdc;border:1px solid #314961;color:#c5d5e5;padding:6px 9px;border-radius:6px;font-size:9px;font-weight:700;letter-spacing:.08em;backdrop-filter:blur(8px)}.map-legend{position:absolute;right:13px;bottom:13px;background:#0d1a2be8;border:1px solid #314961;padding:9px 11px;border-radius:8px;display:grid;gap:7px;font-size:9px;color:#aebfd0}.legend-row{display:flex;align-items:center;gap:7px}.legend-dot{width:7px;height:7px;border-radius:50%;display:inline-block}.pin{cursor:pointer;transform-box:fill-box;transform-origin:center;transition:transform .15s}.pin:hover{transform:scale(1.13)}.map-disclaimer{padding:8px 14px;border-top:1px solid var(--line);font-size:9px;color:#778da7;display:flex;justify-content:space-between}
-.call-list{display:grid}.call-item{padding:12px 14px;border-bottom:1px solid #203149;display:grid;grid-template-columns:5px minmax(0,1fr) auto;gap:11px;align-items:center;cursor:pointer;transition:.15s}.call-item:last-child{border-bottom:0}.call-item:hover,.call-item.selected{background:#182a40}.call-accent{height:40px;border-radius:4px;background:var(--amber)}.call-accent.critical{background:var(--red)}.call-accent.low{background:#6ea9ff}.call-main{min-width:0}.call-line{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.call-id{font-size:10px;color:#79b9ff;font-weight:800;letter-spacing:.08em}.call-name{font-size:11px;font-weight:700;color:#e6edf5}.call-location{font-size:10px;color:#8da2ba;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.call-meta{text-align:right;font-size:9px;color:#8398b0;white-space:nowrap}.pill{display:inline-flex;align-items:center;gap:5px;border-radius:20px;padding:4px 7px;font-size:8px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;border:1px solid transparent}.pill.open{background:#392e1b;color:#f5c979;border-color:#594526}.pill.active{background:#183c34;color:#75dfba;border-color:#285c4d}.pill.priority{background:#40252b;color:#ff9e9e;border-color:#713b43}.pill.closed{background:#263548;color:#a8b7c9;border-color:#3a4b60}.pill.blue{background:#1b3653;color:#92c7ff;border-color:#315b80}
-.detail-body{padding:15px}.detail-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.detail-id{font-size:11px;font-weight:800;color:#80bdff;letter-spacing:.1em}.detail-title{font:700 16px Manrope,sans-serif;margin:12px 0 4px}.detail-address{font-size:11px;color:#9eb0c4}.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}.detail-field{padding:9px;background:#15243a;border:1px solid #263a53;border-radius:7px}.detail-field label{display:block;color:#8097b2;font-size:8px;text-transform:uppercase;letter-spacing:.12em;margin-bottom:5px}.detail-field strong{font-size:11px}.detail-description{font-size:10px;line-height:1.55;color:#9fb0c4;border-top:1px solid var(--line);padding-top:12px}.assigned{margin-top:13px}.assigned-head{display:flex;justify-content:space-between;font-size:9px;color:#91a5bd;margin-bottom:8px}.assigned-unit{display:flex;justify-content:space-between;align-items:center;padding:9px 10px;background:#15243a;border-radius:7px;margin-bottom:6px;font-size:10px}.assigned-unit strong{color:#e6f1fc}.assigned-unit span{color:#81d9b4;font-size:9px}
-.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th{text-align:left;color:#7187a1;font-size:8px;letter-spacing:.13em;text-transform:uppercase;font-weight:800;padding:11px 14px;background:#121f30;border-bottom:1px solid var(--line)}td{font-size:10px;color:#c3d0df;padding:11px 14px;border-bottom:1px solid #203149}tbody tr:last-child td{border-bottom:0}tbody tr:hover{background:#16273b}.unit-id{font-weight:800;color:#e6f2ff}.unit-agency{font-size:9px;color:#8095ad;margin-top:3px}.status-select{border:1px solid #344c65;background:#17283d;color:#bcd0e3;padding:5px 7px;border-radius:6px;font-size:9px}.status-dot{width:6px;height:6px;border-radius:50%;display:inline-block;margin-right:5px}.available{background:#4dd5a3}.enroute{background:#f2bf63}.busy{background:#f27b7b}.offline{background:#7890ab}
-.section-view{display:none}.section-view.active{display:block}.view-controls{display:flex;align-items:center;gap:8px}.filter-select{background:#15243a;border:1px solid #30445e;color:#b9c9d9;padding:8px 10px;border-radius:7px;font-size:10px;outline:0}
-.wide-panel{margin-top:15px}.two-col{display:grid;grid-template-columns:1fr 1fr;gap:15px}.empty{padding:28px;text-align:center;color:#8da1b7;font-size:11px}
-.agency-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.agency-card{padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:10px}.agency-icon{width:36px;height:36px;border-radius:9px;display:grid;place-items:center;background:#1a3653;color:#81bcfa;margin-bottom:12px}.agency-icon svg{width:18px}.agency-card h3{margin:0;font:700 13px Manrope,sans-serif}.agency-card p{font-size:10px;color:#91a5bb;line-height:1.5}.agency-card .agency-foot{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding-top:10px;margin-top:13px;font-size:9px;color:#93a8bf}
-.person-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.person{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:#142238;border-radius:9px;padding:12px}.person .avatar{flex:0 0 34px}.person strong{font-size:10px;display:block}.person small{font-size:9px;color:#879db5}
-.activity-list{padding:4px 17px}.activity{display:grid;grid-template-columns:12px 1fr auto;gap:10px;padding:13px 0;border-bottom:1px solid #203149;align-items:start}.activity:last-child{border:0}.activity-mark{width:7px;height:7px;border-radius:50%;background:#64b2ff;margin-top:4px;box-shadow:0 0 0 4px #64b2ff20}.activity strong{font-size:10px}.activity p{font-size:9px;color:#8fa3b8;margin:4px 0 0}.activity time{font-size:9px;color:#6f849d;white-space:nowrap}
-.modal-backdrop{position:fixed;inset:0;background:#030811bd;display:none;align-items:center;justify-content:center;z-index:30;padding:18px;backdrop-filter:blur(5px)}.modal-backdrop.open{display:flex}.modal{width:min(480px,100%);background:#132238;border:1px solid #38516d;border-radius:13px;box-shadow:0 25px 80px #0009;overflow:hidden}.modal-head{padding:17px 19px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}.modal-head h2{margin:0;font:700 15px Manrope,sans-serif}.modal-body{padding:18px;display:grid;gap:12px}.field{display:grid;gap:6px}.field label{font-size:9px;color:#9db1c7;text-transform:uppercase;letter-spacing:.1em;font-weight:800}.field input,.field select,.field textarea{width:100%;border:1px solid #344c65;background:#0f1c2d;border-radius:7px;padding:10px;color:#e6eef7;outline:0;font-size:11px}.field textarea{min-height:62px;resize:vertical}.field input:focus,.field select:focus,.field textarea:focus{border-color:#5aa4ea}.form-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.modal-actions{display:flex;justify-content:flex-end;gap:8px;padding-top:4px}
-.toast{position:fixed;right:22px;bottom:22px;z-index:50;background:#183c34;border:1px solid #2a715b;color:#baf3dd;padding:12px 15px;border-radius:8px;font-size:11px;box-shadow:var(--shadow);opacity:0;transform:translateY(12px);pointer-events:none;transition:.22s}.toast.show{opacity:1;transform:translateY(0)}
-.mobile-menu{display:none}
-@media(max-width:1180px){.shell{grid-template-columns:210px minmax(0,1fr)}.workspace-grid{grid-template-columns:minmax(0,1.3fr) minmax(300px,.9fr)}.content{padding:22px}.agency-grid,.person-grid{grid-template-columns:repeat(2,1fr)}}
-@media(max-width:900px){.shell{grid-template-columns:68px minmax(0,1fr)}.sidebar{padding:18px 8px}.brand{justify-content:center;padding:0}.brand-copy,.nav-label,.nav button span,.nav .count,.demo-card,.profile-copy{display:none}.nav button{justify-content:center;padding:12px}.profile{justify-content:center}.workspace-grid{grid-template-columns:1fr}.topbar{padding:0 18px}.content{padding:20px 17px}.map-frame{height:320px}}
-@media(max-width:640px){.shell{display:block}.sidebar{height:auto;position:relative;padding:10px 12px;border-right:0;border-bottom:1px solid var(--line);display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px}.brand-mark{width:35px;height:35px}.brand-copy{display:block}.nav-label,.side-bottom,.profile{display:none}.nav{display:flex;overflow:auto;max-width:62vw}.nav button{padding:9px;min-width:38px}.nav button span{display:none}.topbar{height:59px;padding:0 13px}.searchbox{width:145px}.top-chip{font-size:8px;padding:6px}.content{padding:17px 12px}.page-heading{align-items:flex-start;flex-direction:column}.heading-actions{width:100%}.stats{grid-template-columns:repeat(2,1fr);gap:8px}.stat{padding:12px}.stat-value{font-size:22px}.workspace-grid{display:block}.right-stack{margin-top:12px}.map-frame{height:260px}.agency-grid,.person-grid,.two-col{grid-template-columns:1fr}.crumb{display:none}.panel-head{padding:12px}.page-heading h1{font-size:22px}}
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap');
+:root{color-scheme:dark;--bg:#0b1220;--panel:#111c2c;--panel2:#142237;--line:#24364d;--muted:#8da0b8;--text:#eaf1f8;--blue:#5ca7ff;--green:#42c99a;--amber:#f4bd61;--red:#f47777;font-family:'DM Sans',system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);min-height:100vh}button,input{font:inherit}button{cursor:pointer}a{color:inherit;text-decoration:none}
+.shell{min-height:100vh;display:grid;grid-template-columns:230px minmax(0,1fr)}.sidebar{background:#0d1726;border-right:1px solid var(--line);padding:22px 14px;display:flex;flex-direction:column;gap:28px;position:sticky;top:0;height:100vh}
+.brand{display:flex;align-items:center;gap:11px;padding:0 10px}.brand-mark{width:42px;height:42px;border-radius:13px;background:linear-gradient(145deg,#347bc8,#1b416f);display:grid;place-items:center}.brand-mark svg{width:25px;height:25px}.brand-name{font:800 16px Manrope,sans-serif;letter-spacing:.08em}.brand-sub{font-size:9px;color:#8da4be;letter-spacing:.17em;margin-top:3px}
+.nav-label{color:#647a95;font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;padding:0 12px;margin:0 0 8px}.nav{display:grid;gap:5px}.nav button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:transparent;color:#9eb0c5;padding:11px 12px;border-radius:9px;text-align:left;font-size:13px;font-weight:600}.nav button:hover{background:#17273a;color:#fff}.nav button.active{background:#183352;color:#eaf5ff;box-shadow:inset 3px 0 #62b1ff}.nav svg{width:17px;height:17px}
+.side-note{margin-top:auto;border-top:1px solid var(--line);padding:14px 10px;color:#8195ad;font-size:10px;line-height:1.6}
+main{min-width:0}.topbar{height:70px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 28px;background:#0d1726e8;position:sticky;top:0;z-index:5;backdrop-filter:blur(16px)}.crumb{font-size:12px;color:var(--muted)}.crumb b{color:#eaf1f8}.top-actions{display:flex;align-items:center;gap:12px}.connection{display:flex;align-items:center;gap:8px;font-size:10px;font-weight:800;letter-spacing:.08em;color:#a8b8ca}.live-dot{height:7px;width:7px;background:#7890ab;border-radius:50%}.connection.online .live-dot{background:#4ed5a3;box-shadow:0 0 0 4px #4ed5a320}.connection.error .live-dot{background:#f47777}
+.content{padding:25px 28px 38px;max-width:1800px;margin:auto}.page-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;margin-bottom:20px}.eyebrow{font-size:10px;color:#7f9bb9;letter-spacing:.18em;text-transform:uppercase;font-weight:800;margin-bottom:7px}.page-heading h1{font:800 25px Manrope,sans-serif;margin:0;letter-spacing:-.03em}.page-heading p{margin:6px 0 0;color:var(--muted);font-size:12px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin-bottom:16px}.stat{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:15px 16px;min-width:0}.stat-label{color:#8fa4bd;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}.stat-value{font:800 25px Manrope,sans-serif;margin:10px 0 3px}.stat-foot{font-size:10px;color:#8195ad}
+.workspace-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,.85fr);gap:15px;align-items:start}.stack{display:grid;gap:15px;min-width:0}.panel{background:var(--panel);border:1px solid var(--line);border-radius:11px;min-width:0;overflow:hidden}.panel-head{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px}.panel-title{font:700 12px Manrope,sans-serif}.panel-sub{font-size:10px;color:var(--muted);margin-top:4px}.panel-tools{display:flex;align-items:center;gap:7px}.pill{display:inline-flex;align-items:center;border-radius:20px;padding:4px 8px;font-size:8px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;border:1px solid #315b80;background:#1b3653;color:#92c7ff}
+.map-frame{height:390px;position:relative;background:#0d1823;overflow:hidden}.map-stage{position:absolute;height:100%;aspect-ratio:1/1;left:50%;top:0;transform:translateX(-50%);background:#152633;overflow:hidden;border-left:1px solid #263d4f;border-right:1px solid #263d4f}.official-map-image{width:100%;height:100%;display:block;object-fit:contain;user-select:none;pointer-events:none}.map-markers{position:absolute;inset:0}.player-marker{position:absolute;transform:translate(-50%,-50%);width:12px;height:12px;border-radius:50%;border:2px solid #e8f4ff;box-shadow:0 1px 7px #000b;cursor:pointer}.player-marker.police{background:#5ca7ff}.player-marker.sheriff{background:#f4bd61}.player-marker.fire{background:#f47777}.player-marker.ems{background:#42c99a}.player-marker.other{background:#b49aff}.call-marker{position:absolute;transform:translate(-50%,-50%);width:18px;height:18px;border:2px solid #fff;background:#f47777;border-radius:5px;box-shadow:0 2px 8px #000b}.map-overlay{position:absolute;left:10px;top:10px;display:flex;gap:7px}.map-tag{background:#0d1a2bdc;border:1px solid #314961;color:#c5d5e5;padding:6px 9px;border-radius:6px;font-size:9px;font-weight:700;letter-spacing:.08em}.map-legend{position:absolute;right:10px;bottom:10px;background:#0d1a2be8;border:1px solid #314961;padding:9px 11px;border-radius:8px;display:grid;gap:7px;font-size:9px;color:#aebfd0}.legend-row{display:flex;align-items:center;gap:7px}.legend-dot{width:7px;height:7px;border-radius:50%;display:inline-block}.map-state{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:#b8c8d8;font-size:11px;background:#142332e8}
+.list{display:grid}.list-item{padding:12px 14px;border-bottom:1px solid #203149;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}.list-item:last-child{border-bottom:0}.list-item strong{font-size:11px;display:block}.list-item small{display:block;font-size:10px;color:#8da2ba;margin-top:4px}.list-meta{text-align:right;font-size:9px;color:#91a5bd}.empty{padding:28px;text-align:center;color:#8da1b7;font-size:11px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th{text-align:left;color:#7187a1;font-size:8px;letter-spacing:.13em;text-transform:uppercase;font-weight:800;padding:11px 14px;background:#121f30;border-bottom:1px solid var(--line)}td{font-size:10px;color:#c3d0df;padding:11px 14px;border-bottom:1px solid #203149}tbody tr:last-child td{border-bottom:0}.player-name{font-weight:700;color:#e6f2ff}.muted{color:#8398b0}
+.section-view{display:none}.section-view.active{display:block}.search{height:36px;width:min(260px,45vw);border:1px solid var(--line);background:#101d2d;border-radius:8px;padding:0 11px;color:var(--text);font-size:11px;outline:0}.search:focus{border-color:#5aa4ea}.map-footer{padding:8px 14px;border-top:1px solid var(--line);font-size:9px;color:#778da7;display:flex;justify-content:space-between;gap:12px}
+@media(max-width:1050px){.shell{grid-template-columns:200px minmax(0,1fr)}.workspace-grid{grid-template-columns:1fr}.map-frame{height:360px}}
+@media(max-width:700px){.shell{display:block}.sidebar{height:auto;position:relative;padding:10px 12px;border-right:0;border-bottom:1px solid var(--line);display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px}.brand-mark{width:35px;height:35px}.nav-label,.side-note{display:none}.nav{display:flex;overflow:auto;max-width:68vw}.nav button{padding:9px;min-width:40px;justify-content:center}.nav button span{display:none}.topbar{height:58px;padding:0 13px}.content{padding:17px 12px}.page-heading{align-items:flex-start;flex-direction:column}.stats{gap:8px}.stat{padding:12px}.stat-value{font-size:22px}.map-frame{height:280px}.panel-head{padding:12px}.page-heading h1{font-size:22px}.crumb{display:none}}
+@media(max-width:430px){.stats{grid-template-columns:1fr 1fr}.stats .stat:last-child{grid-column:span 2}.map-frame{height:245px}}
 </style>
 </head>
 <body>
 <div class="shell">
 <aside class="sidebar">
- <div class="brand">
-  <div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 19 5v6.2c0 4.5-2.7 7.7-7 9.9-4.3-2.2-7-5.4-7-9.9V5l7-2.2Z"/><path d="M8.5 12.2 11 14.5l4.8-5"/></svg></div>
-  <div class="brand-copy"><div class="brand-name">GSRP</div><div class="brand-sub">COMMAND SYSTEM</div></div>
- </div>
- <div>
-  <div class="nav-label">Operations</div>
-  <nav class="nav" id="nav">
-   <button class="active" data-view="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Overview</span></button>
-   <button data-view="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"/><path d="M9 3v15m6-12v15"/></svg><span>Live Map</span></button>
-   <button data-view="calls"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Dispatch Calls</span><b class="count" id="nav-call-count">05</b></button>
-   <button data-view="units"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 13h18l-2-6H5l-2 6Z"/><path d="M5 13v5h14v-5M7 18v2m10-2v2"/><circle cx="7" cy="14.5" r="1"/><circle cx="17" cy="14.5" r="1"/></svg><span>Units</span></button>
-  </nav>
- </div>
- <div>
-  <div class="nav-label">Administration</div>
-  <nav class="nav">
-   <button data-view="personnel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.5"/><path d="M2.8 20c.5-4 2.5-6 6.2-6s5.7 2 6.2 6M16 5.2a3.5 3.5 0 0 1 0 6.7M17 14c2.4.4 3.8 2.1 4.2 5"/></svg><span>Personnel</span></button>
-   <button data-view="agencies"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 10h.01M15 10h.01M9 14h.01M15 14h.01M10 21v-4h4v4"/></svg><span>Agencies</span></button>
-   <button data-view="activity"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V5m0 14h17"/><path d="m7 15 4-4 3 2 6-7"/></svg><span>Activity Log</span></button>
-  </nav>
- </div>
- <div class="side-bottom">
-  <div class="demo-card"><strong>DEMO ENVIRONMENT</strong><p>Sample records only. Changes reset on refresh. No live players, Discord servers or ER:LC services are connected.</p></div>
-  <div class="profile"><div class="avatar">AD</div><div class="profile-copy"><strong>Demo Administrator</strong><small>Platform preview</small></div></div>
- </div>
+ <div class="brand"><div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 19 5v6.2c0 4.5-2.7 7.7-7 9.9-4.3-2.2-7-5.4-7-9.9V5l7-2.2Z"/><path d="M8.5 12.2 11 14.5l4.8-5"/></svg></div><div><div class="brand-name">GSRP</div><div class="brand-sub">GOVERNMENT CAD</div></div></div>
+ <div><div class="nav-label">Operations</div><nav class="nav" id="nav">
+  <button class="active" data-view="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Overview</span></button>
+  <button data-view="map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"/><path d="M9 3v15m6-12v15"/></svg><span>Live Map</span></button>
+  <button data-view="players"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.5"/><path d="M2.8 20c.5-4 2.5-6 6.2-6s5.7 2 6.2 6M16 5.2a3.5 3.5 0 0 1 0 6.7M17 14c2.4.4 3.8 2.1 4.2 5"/></svg><span>Players</span></button>
+  <button data-view="calls"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Emergency Calls</span></button>
+ </nav></div>
+ <div class="side-note">Connected to the GSRP ER:LC private server API.</div>
 </aside>
 <main>
- <header class="topbar">
-  <div class="crumb">Georgia State Roleplay <span style="color:#536b85"> / </span><b id="crumb-current">Overview</b></div>
-  <div class="top-actions">
-   <label class="searchbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input id="global-search" placeholder="Search calls, units..." autocomplete="off"></label>
-   <div class="top-chip"><span class="live-dot"></span> DEMO MODE</div>
+<header class="topbar"><div class="crumb">Georgia State Roleplay <span style="color:#536b85"> / </span><b id="crumb-current">Overview</b></div><div class="top-actions"><div class="connection" id="connection"><i class="live-dot"></i><span id="connection-label">CONNECTING TO ER:LC</span></div></div></header>
+<div class="content">
+ <div class="page-heading"><div><div class="eyebrow">Georgia • Statewide operations</div><h1 id="page-title">Government overview</h1><p id="page-description">Live server activity and field positions.</p></div><input class="search" id="search" placeholder="Search players and calls..." autocomplete="off"></div>
+ <section class="section-view active" id="view-overview">
+  <div class="stats">
+   <div class="stat"><div class="stat-label">Players in server</div><div class="stat-value" id="stat-players">—</div><div class="stat-foot" id="server-name">Waiting for server data</div></div>
+   <div class="stat"><div class="stat-label">Emergency calls</div><div class="stat-value" id="stat-calls">—</div><div class="stat-foot">Current ER:LC calls</div></div>
+   <div class="stat"><div class="stat-label">Teams represented</div><div class="stat-value" id="stat-teams">—</div><div class="stat-foot">Based on players currently online</div></div>
   </div>
- </header>
- <div class="content">
-  <div class="page-heading">
-   <div><div class="eyebrow">Georgia • Statewide operations</div><h1 id="page-title">Operations overview</h1><p id="page-description">A unified view of calls, field units and agency activity.</p></div>
-   <div class="heading-actions"><button class="btn" id="export-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></svg>Export</button><button class="btn primary" id="new-call-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>New call</button></div>
+  <div class="workspace-grid">
+   <section class="panel"><div class="panel-head"><div><div class="panel-title">Statewide live map</div><div class="panel-sub">Player and emergency-call positions from ER:LC</div></div><span class="pill">OFFICIAL ER:LC MAP</span></div><div class="map-frame" id="map-preview"></div><div class="map-footer"><span>Official ER:LC map image</span><span id="last-updated">Awaiting first update</span></div></section>
+   <div class="stack"><section class="panel"><div class="panel-head"><div><div class="panel-title">Emergency calls</div><div class="panel-sub">Live calls from the ER:LC server</div></div><span class="pill" id="call-count">0</span></div><div class="list" id="overview-calls"><div class="empty">Waiting for ER:LC data.</div></div></section>
+   <section class="panel"><div class="panel-head"><div><div class="panel-title">Players on duty</div><div class="panel-sub">Non-civilian teams currently online</div></div></div><div class="list" id="overview-players"><div class="empty">Waiting for ER:LC data.</div></div></section></div>
   </div>
-  <section class="section-view active" id="view-overview">
-   <div class="stats" id="stats">
-    <div class="stat"><div class="stat-top">Open incidents <span class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 2.8 20h18.4L12 3Z"/><path d="M12 9v5m0 3h.01"/></svg></span></div><div class="stat-value" id="stat-open">05</div><div class="stat-foot"><span>●</span> Requiring dispatcher attention</div></div>
-    <div class="stat"><div class="stat-top">Units on duty <span class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 13h18l-2-6H5l-2 6Zm2 0v5h14v-5M7 18v2m10-2v2"/></svg></span></div><div class="stat-value" id="stat-units">14</div><div class="stat-foot"><span>●</span> Across sample agencies</div></div>
-    <div class="stat"><div class="stat-top">Personnel active <span class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.8 20c.5-4 2.5-6 6.2-6s5.7 2 6.2 6"/></svg></span></div><div class="stat-value">27</div><div class="stat-foot"><span>●</span> Signed in to demo roster</div></div>
-    <div class="stat"><div class="stat-top">Avg. response <span class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span></div><div class="stat-value">04:32</div><div class="stat-foot">Illustrative training metric</div></div>
-   </div>
-   <div class="workspace-grid">
-    <div class="left-stack">
-     <section class="panel">
-      <div class="panel-head"><div><div class="panel-title">Statewide operations map</div><div class="panel-sub">Official ER:LC map image • sample incident and unit markers</div></div><div class="panel-tools"><span class="pill blue">OFFICIAL ER:LC MAP</span><button class="btn small" data-goto="map">Expand map ↗</button></div></div>
-      <div class="map-frame" id="map-preview"></div>
-      <div class="map-disclaimer"><span>Illustrative map layout • positions are simulated</span><span>Map data: demo records</span></div>
-     </section>
-     <section class="panel">
-      <div class="panel-head"><div><div class="panel-title">Field unit roster</div><div class="panel-sub">Current demo availability by callsign</div></div><button class="btn small" data-goto="units">View all units ↗</button></div>
-      <div class="table-wrap"><table><thead><tr><th>Unit</th><th>Agency</th><th>Assigned call</th><th>Status</th></tr></thead><tbody id="overview-units"></tbody></table></div>
-     </section>
-    </div>
-    <div class="right-stack">
-     <section class="panel">
-      <div class="panel-head"><div><div class="panel-title">Active dispatch queue</div><div class="panel-sub"><span id="queue-count">05</span> calls • newest first</div></div><button class="btn small" data-goto="calls">All calls ↗</button></div>
-      <div class="call-list" id="overview-calls"></div>
-     </section>
-     <section class="panel">
-      <div class="panel-head"><div><div class="panel-title">Selected incident</div><div class="panel-sub">Dispatch details and unit assignment</div></div><span class="pill active">LIVE DEMO</span></div>
-      <div class="detail-body" id="incident-detail"></div>
-     </section>
-    </div>
-   </div>
-  </section>
-  <section class="section-view" id="view-map">
-   <section class="panel"><div class="panel-head"><div><div class="panel-title">Live operations map</div><div class="panel-sub">Official ER:LC image feed. Demo incidents are illustrative; real player positions need your server connection.</div></div><select class="filter-select" id="map-image-select" aria-label="Official ER:LC map image"><option>Loading official maps…</option></select></div><div class="map-frame" id="map-full" style="height:min(68vh,650px)"></div><div class="map-disclaimer"><span>Official ER:LC map image • sample markers only</span><span>Live player locations will appear after the ER:LC server is connected</span></div></section>
-   <div class="two-col wide-panel"><section class="panel"><div class="panel-head"><div class="panel-title">Map key</div></div><div class="detail-body" style="display:grid;gap:12px;font-size:11px;color:#a9bbce"><span>🔴 Critical / priority incident</span><span>🟠 Standard open incident</span><span>🔵 Available field unit</span><span>🟢 Assigned / responding unit</span></div></section><section class="panel"><div class="panel-head"><div class="panel-title">Map controls</div></div><div class="detail-body" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small" id="center-map">Center map</button><button class="btn small" data-goto="calls">Open dispatch queue</button></div></section></div>
-  </section>
-  <section class="section-view" id="view-calls">
-   <section class="panel"><div class="panel-head"><div><div class="panel-title">Dispatch calls</div><div class="panel-sub">Manage sample incidents and response assignments</div></div><div class="view-controls"><select class="filter-select" id="call-filter"><option value="all">All calls</option><option value="open">Open only</option><option value="critical">Priority only</option><option value="closed">Closed</option></select><button class="btn primary small" id="new-call-btn-2">+ New call</button></div></div><div class="call-list" id="calls-page-list"></div></section>
-   <section class="panel wide-panel"><div class="panel-head"><div><div class="panel-title">Incident details</div><div class="panel-sub">Select a call to view details and manage response</div></div></div><div class="detail-body" id="calls-detail"></div></section>
-  </section>
-  <section class="section-view" id="view-units">
-   <section class="panel"><div class="panel-head"><div><div class="panel-title">Unit management</div><div class="panel-sub">Change demo unit status to see the roster update</div></div><span class="pill blue">14 UNITS IN DEMO</span></div><div class="table-wrap"><table><thead><tr><th>Unit / callsign</th><th>Agency</th><th>Personnel</th><th>Assigned incident</th><th>Status</th></tr></thead><tbody id="units-page-table"></tbody></table></div></section>
-  </section>
-  <section class="section-view" id="view-personnel">
-   <section class="panel"><div class="panel-head"><div><div class="panel-title">Personnel roster</div><div class="panel-sub">Sample staff directory across participating agencies</div></div><span class="pill blue">27 ACTIVE</span></div><div class="detail-body"><div class="person-grid" id="person-grid"></div></div></section>
-  </section>
-  <section class="section-view" id="view-agencies">
-   <div class="agency-grid" id="agency-grid"></div>
-   <section class="panel wide-panel"><div class="panel-head"><div><div class="panel-title">Agency access model</div><div class="panel-sub">Designed for separate agency teams and permissions</div></div></div><div class="detail-body" style="font-size:11px;line-height:1.7;color:#9eb1c5">The intended platform supports a central government system with agency-specific membership, ranks and access permissions. Each agency can later connect its own Discord server. No agency Discord is connected in this demo.</div></section>
-  </section>
-  <section class="section-view" id="view-activity">
-   <section class="panel"><div class="panel-head"><div><div class="panel-title">System activity</div><div class="panel-sub">Actions performed in this browser demo</div></div><span class="pill blue">SESSION LOG</span></div><div class="activity-list" id="activity-list"></div></section>
-  </section>
-  <div style="text-align:center;color:#60758d;font-size:9px;margin:23px 0 0">GSRP COMMAND SYSTEM • DEMONSTRATION BUILD • NOT CONNECTED TO LIVE SERVICES</div>
- </div>
+ </section>
+ <section class="section-view" id="view-map"><section class="panel"><div class="panel-head"><div><div class="panel-title">Live operations map</div><div class="panel-sub">Live player positions and emergency-call locations</div></div><span class="pill">FIXED OFFICIAL MAP</span></div><div class="map-frame" id="map-full" style="height:min(72vh,760px)"></div><div class="map-footer"><span>Blue: Police • Gold: Sheriff • Red: Fire • Green: EMS</span><span id="map-player-count">0 players plotted</span></div></section></section>
+ <section class="section-view" id="view-players"><section class="panel"><div class="panel-head"><div><div class="panel-title">Live player roster</div><div class="panel-sub">Players currently connected to the ER:LC server</div></div><span class="pill" id="player-count">0</span></div><div class="table-wrap"><table><thead><tr><th>Player</th><th>Callsign</th><th>Team</th><th>Postal</th><th>Location</th></tr></thead><tbody id="players-table"><tr><td colspan="5" class="empty">Waiting for ER:LC data.</td></tr></tbody></table></div></section></section>
+ <section class="section-view" id="view-calls"><section class="panel"><div class="panel-head"><div><div class="panel-title">Live emergency calls</div><div class="panel-sub">Calls currently active in ER:LC</div></div><span class="pill" id="calls-count">0</span></div><div class="list" id="calls-list"><div class="empty">Waiting for ER:LC data.</div></div></section></section>
+</div>
 </main>
 </div>
-<div class="modal-backdrop" id="modal">
- <form class="modal" id="call-form">
-  <div class="modal-head"><h2>Create a dispatch call</h2><button type="button" class="btn small" id="close-modal">✕</button></div>
-  <div class="modal-body">
-   <div class="field"><label>Incident type</label><select id="form-type"><option>Traffic collision</option><option>Medical emergency</option><option>Suspicious activity</option><option>Structure fire</option><option>Road obstruction</option><option>Welfare check</option><option>Vehicle pursuit</option></select></div>
-   <div class="field"><label>Location / address</label><input id="form-location" required placeholder="e.g. Peachtree St NE, Atlanta"></div>
-   <div class="form-row"><div class="field"><label>Priority</label><select id="form-priority"><option value="normal">Normal</option><option value="high">High</option><option value="critical">Critical</option><option value="low">Low</option></select></div><div class="field"><label>Agency</label><select id="form-agency"><option>Georgia State Patrol</option><option>Atlanta Police</option><option>Fire Rescue</option><option>Emergency Medical</option><option>Transportation</option></select></div></div>
-   <div class="field"><label>Call notes</label><textarea id="form-notes" placeholder="Brief incident information..."></textarea></div>
-   <div class="modal-actions"><button type="button" class="btn" id="cancel-modal">Cancel</button><button type="submit" class="btn primary">Create call</button></div>
-  </div>
- </form>
-</div>
-<div class="toast" id="toast"></div>
 <script>
 (function(){
-const iconPin=(x,y,color,label,id)=>'<g class="pin" data-pin="'+id+'" transform="translate('+x+' '+y+')"><circle r="13" fill="'+color+'" opacity=".18"/><circle r="7" fill="'+color+'" stroke="#e8f4ff" stroke-width="1.6"/><circle r="2" fill="#102033"/><text x="0" y="-17" text-anchor="middle" fill="#e2edf8" font-size="9" font-weight="700">'+label+'</text></g>';
-const calls=[
-{id:"INC-26041",type:"Traffic collision",title:"Multi-vehicle collision",location:"I-85 N near Exit 87, Midtown",priority:"critical",status:"active",agency:"Georgia State Patrol",time:"12:42",notes:"Two vehicles reported blocking the right lane. EMS requested for assessment.",units:["GSP-214","EMS-08"],x:52,y:37},
-{id:"INC-26040",type:"Medical emergency",title:"Medical assistance requested",location:"Peachtree St NE, Downtown",priority:"high",status:"open",agency:"Emergency Medical",time:"12:36",notes:"Caller reports an individual requiring medical attention. Scene access from the east entrance.",units:["EMS-04"],x:59,y:57},
-{id:"INC-26039",type:"Suspicious activity",title:"Suspicious vehicle",location:"North Ave NE, Midtown",priority:"normal",status:"open",agency:"Atlanta Police",time:"12:29",notes:"Vehicle parked for an extended period. Caller requests a welfare check.",units:[],x:44,y:28},
-{id:"INC-26038",type:"Structure fire",title:"Smoke investigation",location:"Marietta St NW, Downtown",priority:"high",status:"active",agency:"Fire Rescue",time:"12:18",notes:"Smoke visible from upper floor. Fire unit responding to investigate.",units:["AFRD-E4"],x:30,y:61},
-{id:"INC-26037",type:"Road obstruction",title:"Debris in roadway",location:"Ponce de Leon Ave, Old Fourth Ward",priority:"low",status:"open",agency:"Transportation",time:"12:10",notes:"Debris reported in the eastbound lane. Road crew requested.",units:[],x:72,y:28}
-];
-const units=[
-{id:"GSP-214",agency:"Georgia State Patrol",person:"J. Carter",status:"enroute",incident:"INC-26041"},
-{id:"GSP-208",agency:"Georgia State Patrol",person:"A. Brooks",status:"available",incident:"—"},
-{id:"GSP-226",agency:"Georgia State Patrol",person:"M. Davis",status:"available",incident:"—"},
-{id:"APD-12",agency:"Atlanta Police",person:"R. Wilson",status:"available",incident:"—"},
-{id:"APD-18",agency:"Atlanta Police",person:"T. Jackson",status:"busy",incident:"INC-26039"},
-{id:"APD-21",agency:"Atlanta Police",person:"S. Patel",status:"available",incident:"—"},
-{id:"AFRD-E4",agency:"Fire Rescue",person:"E. Morgan / 3 crew",status:"enroute",incident:"INC-26038"},
-{id:"AFRD-E2",agency:"Fire Rescue",person:"L. Green / 3 crew",status:"available",incident:"—"},
-{id:"EMS-08",agency:"Emergency Medical",person:"K. Hall / 2 crew",status:"enroute",incident:"INC-26041"},
-{id:"EMS-04",agency:"Emergency Medical",person:"P. Young / 2 crew",status:"busy",incident:"INC-26040"},
-{id:"EMS-11",agency:"Emergency Medical",person:"C. Scott / 2 crew",status:"available",incident:"—"},
-{id:"DOT-03",agency:"Transportation",person:"D. Reed",status:"available",incident:"—"},
-{id:"DOT-06",agency:"Transportation",person:"N. Turner",status:"available",incident:"—"},
-{id:"GSP-231",agency:"Georgia State Patrol",person:"B. Cooper",status:"offline",incident:"—"}
-];
-const personnel=[
-["J. Carter","Georgia State Patrol","Trooper","JC"],["A. Brooks","Georgia State Patrol","Trooper","AB"],["M. Davis","Georgia State Patrol","Sergeant","MD"],["R. Wilson","Atlanta Police","Officer","RW"],["T. Jackson","Atlanta Police","Officer","TJ"],["S. Patel","Atlanta Police","Corporal","SP"],["E. Morgan","Fire Rescue","Captain","EM"],["L. Green","Fire Rescue","Firefighter","LG"],["K. Hall","Emergency Medical","Paramedic","KH"],["P. Young","Emergency Medical","Paramedic","PY"],["D. Reed","Transportation","Road Supervisor","DR"],["N. Turner","Transportation","Road Crew","NT"]
-];
-const agencies=[
-["Georgia State Patrol","GSP","Statewide law enforcement and highway response","6 units","Law enforcement"],
-["Atlanta Police","APD","Municipal policing and local incident response","3 units","Law enforcement"],
-["Fire Rescue","AFRD","Fire suppression, rescue and hazard response","2 units","Fire & rescue"],
-["Emergency Medical","EMS","Medical response and patient transport","3 units","Medical"],
-["Transportation","DOT","Road operations, traffic support and hazards","2 units","Public works"]
-];
-const viewInfo={overview:["Overview","Operations overview","A unified view of calls, field units and agency activity."],map:["Live Map","Live operations map","Monitor incident locations and field unit activity."],calls:["Dispatch Calls","Dispatch calls","Create incidents, coordinate response and track outcomes."],units:["Units","Unit management","View the roster and update field unit availability."],personnel:["Personnel","Personnel roster","Browse sample members and their agency assignments."],agencies:["Agencies","Agency directory","A central platform designed to support separate agency teams."],activity:["Activity Log","System activity","A session history of actions taken in this demonstration."]};
-// Legacy tiled renderer only: worldPoint() divides both axes by 128; map offsets remain 0.
-// Keep that exact rule if using the old fall2026/z0/0_0.webp tiles again.
-// It is not the transform for the current official 5355px single-image maps.
-let officialMapUrls=[], selectedOfficialMap="";
-let selected=calls[0].id, currentView="overview", activity=[{title:"CAD demo session started",detail:"Sample environment loaded in this browser.",time:"12:00"},{title:"Unit GSP-214 assigned",detail:"Assigned to incident INC-26041.",time:"12:42"},{title:"EMS-08 marked en route",detail:"Responding to multi-vehicle collision.",time:"12:43"}];
+"use strict";
 const $=id=>document.getElementById(id);
-function esc(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-function statusLabel(s){return {available:"Available",enroute:"En route",busy:"Busy",offline:"Offline"}[s]||s;}
-function statusClass(s){return s==="available"?"available":s==="enroute"?"enroute":s==="busy"?"busy":"offline";}
-function findCall(id){return calls.find(c=>c.id===id);}
-function addActivity(title,detail){const d=new Date();activity.unshift({title,detail,time:d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})});renderActivity();}
-function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2600);}
-function activeCalls(){return calls.filter(c=>c.status!=="closed");}
-function renderStats(){$("stat-open").textContent=String(activeCalls().length).padStart(2,"0");$("stat-units").textContent=String(units.filter(u=>u.status!=="offline").length).padStart(2,"0");$("nav-call-count").textContent=String(activeCalls().length).padStart(2,"0");$("queue-count").textContent=String(activeCalls().length).padStart(2,"0");}
-function mapSvg(){
- const callMarkers=calls.filter(c=>c.status!=="closed").map(c=>{
-  const priority=c.priority==="critical"?"critical":c.priority==="high"?"high":c.priority==="low"?"low":"";
-  return '<button type="button" class="map-call-marker '+priority+'" data-pin="'+c.id+'" title="'+esc(c.title)+' • '+esc(c.location)+'" aria-label="Open '+esc(c.id)+'" style="left:'+c.x+'%;top:'+c.y+'%"><span class="map-marker-dot"></span>'+c.id.slice(-2)+'</button>';
- }).join("");
- const unitMarkers=units.filter(u=>u.status!=="offline"&&u.status!=="busy").map((u,i)=>{
-  const x=12+((i*19+13)%76), y=13+((i*31+17)%74);
-  return '<span class="map-unit-marker '+(u.status==="enroute"?"enroute":"available")+'" title="'+esc(u.id)+' • '+statusLabel(u.status)+'" style="left:'+x+'%;top:'+y+'%"></span>';
- }).join("");
- return '<div class="map-stage"><img class="official-map-image" data-official-map alt="Official ER:LC map image" loading="eager"><div class="map-markers">'+unitMarkers+callMarkers+'</div><div class="map-overlay"><span class="map-tag">OFFICIAL ER:LC MAP</span><span class="map-tag">SAMPLE MARKERS</span></div><div class="map-legend"><div class="legend-row"><i class="legend-dot" style="background:#f47777"></i>Priority call</div><div class="legend-row"><i class="legend-dot" style="background:#f4bd61"></i>Open call</div><div class="legend-row"><i class="legend-dot" style="background:#69aef7"></i>Available unit</div><div class="legend-row"><i class="legend-dot" style="background:#44d0a0"></i>En route unit</div></div></div>';
+const state={server:null,players:[],calls:[],mapUrl:"",lastSuccess:0,loading:false};
+const pageInfo={overview:["Overview","Government overview","Live server activity and field positions."],map:["Live Map","Live operations map","Live player positions and emergency-call locations."],players:["Players","Live player roster","Players currently connected to the ER:LC server."],calls:["Emergency Calls","Live emergency calls","Emergency calls currently active in ER:LC."]};
+function esc(value){return String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));}
+function setConnection(status,label){$("connection").className="connection "+status;$("connection-label").textContent=label;}
+function setView(view){document.querySelectorAll(".section-view").forEach(el=>el.classList.toggle("active",el.id==="view-"+view));document.querySelectorAll("[data-view]").forEach(el=>el.classList.toggle("active",el.dataset.view===view));$("crumb-current").textContent=pageInfo[view][0];$("page-title").textContent=pageInfo[view][1];$("page-description").textContent=pageInfo[view][2];window.scrollTo({top:0,behavior:"smooth"});}
+function parsePlayerId(player){const parts=String(player??"").split(":");return parts.length>1?parts[parts.length-1]:"";}
+function playerName(player){return String(player??"Unknown").split(":")[0];}
+function teamClass(team){const t=String(team??"").toLowerCase();if(t.includes("police"))return"police";if(t.includes("sheriff"))return"sheriff";if(t.includes("fire"))return"fire";if(t.includes("ems")||t.includes("medical"))return"ems";return"other";}
+function teamColor(team){return teamClass(team);}
+function coordinatePercent(x,z){const px=50+(Number(x)/5355)*100;const py=50+(Number(z)/5355)*100;return{x:Math.max(0,Math.min(100,px)),y:Math.max(0,Math.min(100,py))};}
+function playerPosition(player){const loc=player&&player.Location;if(!loc)return null;const x=Number(loc.LocationX),z=Number(loc.LocationZ);if(!Number.isFinite(x)||!Number.isFinite(z))return null;return coordinatePercent(x,z);}
+function callPosition(call){const p=call&&call.Position;if(!Array.isArray(p)||p.length<2)return null;const x=Number(p[0]),z=Number(p[1]);if(!Number.isFinite(x)||!Number.isFinite(z))return null;return coordinatePercent(x,z);}
+function visiblePlayers(){const q=$("search").value.trim().toLowerCase();return state.players.filter(p=>(String(p.Player||"")+" "+String(p.Callsign||"")+" "+String(p.Team||"")+" "+String(p.Location?.PostalCode||"")+" "+String(p.Location?.StreetName||"")).toLowerCase().includes(q));}
+function visibleCalls(){const q=$("search").value.trim().toLowerCase();return state.calls.filter(c=>(String(c.Description||"")+" "+String(c.Team||"")+" "+String(c.PositionDescriptor||"")+" "+String(c.CallNumber||"")).toLowerCase().includes(q));}
+function mapMarkup(){
+ const markers=[];
+ for(const p of state.players){const pos=playerPosition(p);if(!pos)continue;const label=playerName(p.Player);markers.push('<button class="player-marker '+teamClass(p.Team)+'" type="button" title="'+esc(label+" • "+(p.Callsign||p.Team||""))+'" aria-label="'+esc(label)+'" style="left:'+pos.x+'%;top:'+pos.y+'%"></button>');}
+ for(const c of state.calls){const pos=callPosition(c);if(!pos)continue;markers.push('<span class="call-marker" title="'+esc("Call "+(c.CallNumber??"")+" • "+(c.Description||c.PositionDescriptor||"Emergency call"))+'" style="left:'+pos.x+'%;top:'+pos.y+'%"></span>');}
+ return '<div class="map-stage"><img class="official-map-image" src="'+esc(state.mapUrl||"https://api.erlc.gg/maps/fall_blank.png")+'" alt="Official ER:LC map" draggable="false"><div class="map-markers">'+markers.join("")+'</div><div class="map-overlay"><span class="map-tag">ER:LC LIVE MAP</span><span class="map-tag">'+state.players.length+' PLAYERS</span></div><div class="map-legend"><div class="legend-row"><i class="legend-dot" style="background:#5ca7ff"></i>Police</div><div class="legend-row"><i class="legend-dot" style="background:#f4bd61"></i>Sheriff</div><div class="legend-row"><i class="legend-dot" style="background:#f47777"></i>Fire</div><div class="legend-row"><i class="legend-dot" style="background:#42c99a"></i>EMS</div><div class="legend-row"><i class="legend-dot" style="background:#fff"></i>Emergency call</div></div></div>';
 }
-function bindMap(root){
- root.innerHTML=mapSvg();
- root.querySelectorAll("[data-pin]").forEach(el=>el.addEventListener("click",()=>{
-  const id=el.getAttribute("data-pin");
-  selectCall(id);
-  if(currentView==="map")toast("Selected incident "+id);
- }));
- applyOfficialMap(root);
-}
-function renderCallItems(target,arr){target.innerHTML=arr.length?arr.map(c=>'<div class="call-item '+(selected===c.id?"selected":"")+'" data-call="'+c.id+'"><div class="call-accent '+(c.priority==="critical"?"critical":c.priority==="low"?"low":"")+'"></div><div class="call-main"><div class="call-line"><span class="call-id">'+c.id+'</span><span class="call-name">'+esc(c.title)+'</span>'+(c.priority==="critical"?'<span class="pill priority">Priority</span>':'')+'</div><div class="call-location">'+esc(c.location)+'</div></div><div class="call-meta"><div>'+c.time+'</div><div style="margin-top:6px"><span class="pill '+(c.status==="active"?"active":c.status==="closed"?"closed":"open")+'">'+c.status+'</span></div></div></div>').join(""):'<div class="empty">No calls match this filter.</div>';target.querySelectorAll("[data-call]").forEach(el=>el.addEventListener("click",()=>selectCall(el.dataset.call)));}
-function detailHTML(c){if(!c)return '<div class="empty">Select an incident to see its details.</div>';let assigned=c.units.map(id=>'<div class="assigned-unit"><strong>'+id+'</strong><span>Assigned</span></div>').join("");return '<div class="detail-top"><span class="detail-id">'+c.id+'</span><span class="pill '+(c.status==="active"?"active":c.status==="closed"?"closed":"open")+'">'+c.status+'</span></div><div class="detail-title">'+esc(c.title)+'</div><div class="detail-address">⌖ '+esc(c.location)+'</div><div class="detail-grid"><div class="detail-field"><label>Incident type</label><strong>'+esc(c.type)+'</strong></div><div class="detail-field"><label>Priority</label><strong>'+esc(c.priority.toUpperCase())+'</strong></div><div class="detail-field"><label>Lead agency</label><strong>'+esc(c.agency)+'</strong></div><div class="detail-field"><label>Reported</label><strong>'+c.time+'</strong></div></div><div class="detail-description">'+esc(c.notes||"No additional notes.")+'</div><div class="assigned"><div class="assigned-head"><strong>ASSIGNED UNITS</strong><span>'+c.units.length+' assigned</span></div>'+(assigned||'<div style="font-size:10px;color:#8298b0;padding:5px 0 10px">No units assigned yet.</div>')+'</div><div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:13px">'+(c.status!=="closed"?'<button class="btn primary small" id="assign-unit">Dispatch available unit</button><button class="btn small" id="close-call">Close incident</button>':'<button class="btn small" id="reopen-call">Reopen incident</button>')+'</div>';}
-function bindDetail(el){const c=findCall(selected);el.innerHTML=detailHTML(c);if(!c)return;const assign=el.querySelector("#assign-unit");if(assign)assign.addEventListener("click",()=>assignUnit(c.id));const close=el.querySelector("#close-call");if(close)close.addEventListener("click",()=>closeCall(c.id));const reopen=el.querySelector("#reopen-call");if(reopen)reopen.addEventListener("click",()=>reopenCall(c.id));}
-function selectCall(id){selected=id;renderAll();}
-function unitTableRow(u,full){let c=findCall(u.incident);return '<tr><td><div class="unit-id">'+u.id+'</div><div class="unit-agency">'+u.person+'</div></td><td>'+esc(u.agency)+'</td>'+(full?'<td>'+esc(u.person)+'</td>':'')+'<td>'+(c?c.id:"—")+'</td><td><select class="status-select" data-unit="'+u.id+'"><option value="available" '+(u.status==="available"?"selected":"")+'>Available</option><option value="enroute" '+(u.status==="enroute"?"selected":"")+'>En route</option><option value="busy" '+(u.status==="busy"?"selected":"")+'>Busy</option><option value="offline" '+(u.status==="offline"?"selected":"")+'>Offline</option></select></td></tr>';}
-function bindUnitSelectors(root){root.querySelectorAll("[data-unit]").forEach(s=>s.addEventListener("change",()=>{const u=units.find(x=>x.id===s.dataset.unit);if(u){u.status=s.value;addActivity(u.id+" status updated","Status changed to "+statusLabel(u.status)+".");renderAll();toast(u.id+" updated.");}}));}
-function renderUnits(){const q=$("global-search").value.toLowerCase();const filtered=units.filter(u=>(u.id+" "+u.agency+" "+u.person).toLowerCase().includes(q));$("overview-units").innerHTML=units.slice(0,6).map(u=>unitTableRow(u,false)).join("");$("units-page-table").innerHTML=filtered.map(u=>unitTableRow(u,true)).join("")||'<tr><td colspan="5" class="empty">No units found.</td></tr>';bindUnitSelectors($("overview-units"));bindUnitSelectors($("units-page-table"));}
-function renderCalls(){const q=$("global-search").value.toLowerCase();const filter=$("call-filter")?.value||"all";let arr=calls.filter(c=>(c.id+" "+c.title+" "+c.location+" "+c.agency).toLowerCase().includes(q));if(filter==="open")arr=arr.filter(c=>c.status!=="closed");if(filter==="critical")arr=arr.filter(c=>c.priority==="critical");if(filter==="closed")arr=arr.filter(c=>c.status==="closed");renderCallItems($("overview-calls"),activeCalls().slice().reverse());renderCallItems($("calls-page-list"),arr.slice().reverse());bindDetail($("incident-detail"));bindDetail($("calls-detail"));}
-function renderPersonnel(){$("person-grid").innerHTML=personnel.map(p=>'<div class="person"><div class="avatar">'+p[3]+'</div><div><strong>'+p[0]+'</strong><small>'+p[1]+' • '+p[2]+'</small></div></div>').join("");}
-function renderAgencies(){$("agency-grid").innerHTML=agencies.map((a,i)=>'<div class="agency-card"><div class="agency-icon">'+["⌁","⌖","✚","＋","⇄"][i]+'</div><h3>'+a[0]+'</h3><span class="pill blue">'+a[1]+'</span><p>'+a[2]+'</p><div class="agency-foot"><span>'+a[3]+'</span><span>'+a[4]+'</span></div></div>').join("");}
-function renderActivity(){$("activity-list").innerHTML=activity.map(a=>'<div class="activity"><span class="activity-mark"></span><div><strong>'+esc(a.title)+'</strong><p>'+esc(a.detail)+'</p></div><time>'+a.time+'</time></div>').join("");}
-function mapImageLabel(url){
- const filename=new URL(url).pathname.split("/").pop()||"official map";
- const clean=filename.replace(/\.png$/i,"").replace(/_blank$/i,"").replace(/_postals$/i,"");
- const season=clean.charAt(0).toUpperCase()+clean.slice(1);
- return season+" • "+(/_postals\.png$/i.test(filename)?"Postals":"Blank");
-}
-function normalizeMapUrl(value){
- if(typeof value!=="string"||!value.trim())return null;
- try{
-  const url=new URL(value.startsWith("http")?value:"https://api.erlc.gg/maps/"+value);
-  if(url.protocol!=="https:"||url.hostname!=="api.erlc.gg"||!url.pathname.startsWith("/maps/"))return null;
-  return url.href;
- }catch{return null;}
-}
-function applyOfficialMap(root=document){
- if(!selectedOfficialMap)return;
- root.querySelectorAll("[data-official-map]").forEach(img=>{
-  img.src=selectedOfficialMap;
-  img.alt="Official ER:LC map image — "+mapImageLabel(selectedOfficialMap);
-  img.onerror=()=>{const stage=img.closest(".map-stage");if(stage&&!stage.querySelector(".map-load-error")){const note=document.createElement("div");note.className="map-load-error";note.textContent="The official map image could not be loaded. The map list will retry automatically.";stage.appendChild(note);}};
-  img.onload=()=>{const note=img.closest(".map-stage")?.querySelector(".map-load-error");if(note)note.remove();};
- });
-}
-async function loadOfficialMaps(){
- const select=$("map-image-select");
- try{
-  const response=await fetch("/api/v1/map-images",{headers:{accept:"application/json"}});
-  const payload=await response.json();
-  if(!response.ok||!Array.isArray(payload.maps))throw new Error(payload.error||"Official map list unavailable");
-  officialMapUrls=[...new Set(payload.maps.map(normalizeMapUrl).filter(Boolean))];
-  if(officialMapUrls.length===0)throw new Error("No official map images were listed");
-  const preferred=officialMapUrls.find(url=>/fall_blank\.png$/i.test(url))||officialMapUrls.find(url=>/_blank\.png$/i.test(url))||officialMapUrls[0];
-  selectedOfficialMap=preferred;
-  if(select){
-   select.innerHTML=officialMapUrls.map(url=>'<option value="'+esc(url)+'">'+esc(mapImageLabel(url))+'</option>').join("");
-   select.value=preferred;
-  }
-  applyOfficialMap();
- }catch(error){
-  const fallback="https://api.erlc.gg/maps/fall_blank.png";
-  selectedOfficialMap=fallback;
-  officialMapUrls=[fallback];
-  if(select)select.innerHTML='<option value="'+fallback+'">Official ER:LC map</option>';
-  applyOfficialMap();
-  toast("Using the official ER:LC map fallback image.");
- }
-}
-function renderAll(){renderStats();bindMap($("map-preview"));bindMap($("map-full"));renderUnits();renderCalls();renderPersonnel();renderAgencies();renderActivity();}
-function setView(v){currentView=v;document.querySelectorAll(".section-view").forEach(s=>s.classList.toggle("active",s.id==="view-"+v));document.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===v));$("crumb-current").textContent=viewInfo[v][0];$("page-title").textContent=viewInfo[v][1];$("page-description").textContent=viewInfo[v][2];$("export-btn").style.display=(v==="calls"||v==="units"||v==="overview")?"inline-flex":"none";window.scrollTo({top:0,behavior:"smooth"});}
-function assignUnit(callId){const c=findCall(callId);if(!c)return;const u=units.find(x=>x.status==="available"&&x.agency===c.agency)||units.find(x=>x.status==="available");if(!u){toast("No available demo units.");return;}u.status="enroute";u.incident=callId;if(!c.units.includes(u.id))c.units.push(u.id);c.status="active";addActivity(u.id+" dispatched", "Assigned to "+callId+" at "+c.location+".");renderAll();toast(u.id+" dispatched to "+callId+".");}
-function closeCall(id){const c=findCall(id);if(!c)return;c.status="closed";c.units.forEach(uid=>{const u=units.find(x=>x.id===uid);if(u){u.status="available";u.incident="—";}});addActivity(id+" closed","Incident marked as closed in the demo.");renderAll();toast(id+" marked closed.");}
-function reopenCall(id){const c=findCall(id);if(!c)return;c.status="open";addActivity(id+" reopened","Incident returned to the dispatch queue.");renderAll();toast(id+" reopened.");}
-function openModal(){$("modal").classList.add("open");$("form-location").focus();}
-function closeModal(){$("modal").classList.remove("open");}
-function newCall(e){e.preventDefault();const type=$("form-type").value,location=$("form-location").value.trim();if(!location)return;const n=26042+calls.length-5;const now=new Date();const time=now.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});const c={id:"INC-"+n,type,title:type,location,priority:$("form-priority").value,status:"open",agency:$("form-agency").value,time,notes:$("form-notes").value.trim()||"No additional notes.",units:[],x:20+Math.floor(Math.random()*60),y:20+Math.floor(Math.random()*60)};calls.push(c);selected=c.id;addActivity(c.id+" created","New "+type.toLowerCase()+" logged for "+location+".");closeModal();$("call-form").reset();renderAll();setView("calls");toast("New call created: "+c.id);}
-function exportData(){let rows=[["Incident","Type","Location","Priority","Status","Agency","Reported","Assigned units"]].concat(calls.map(c=>[c.id,c.type,c.location,c.priority,c.status,c.agency,c.time,c.units.join(" ")]));let csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n");let blob=new Blob([csv],{type:"text/csv"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="gsrp-demo-calls.csv";a.click();URL.revokeObjectURL(url);toast("Demo call list exported.");}
-document.addEventListener("click",e=>{const b=e.target.closest("[data-view]");if(b)setView(b.dataset.view);});
-document.querySelectorAll("[data-goto]").forEach(b=>b.addEventListener("click",()=>setView(b.dataset.goto)));
-$("new-call-btn").addEventListener("click",openModal);$("new-call-btn-2").addEventListener("click",openModal);$("close-modal").addEventListener("click",closeModal);$("cancel-modal").addEventListener("click",closeModal);$("modal").addEventListener("click",e=>{if(e.target===$("modal"))closeModal();});$("call-form").addEventListener("submit",newCall);$("export-btn").addEventListener("click",exportData);$("call-filter").addEventListener("change",renderCalls);$("global-search").addEventListener("input",()=>{renderUnits();renderCalls();});$("center-map").addEventListener("click",()=>{bindMap($("map-full"));toast("Map view centered.");});$("map-image-select").addEventListener("change",e=>{selectedOfficialMap=e.target.value;applyOfficialMap();toast("Map image changed to "+mapImageLabel(selectedOfficialMap)+".");});
-renderAll();setView("overview");loadOfficialMaps();
+function renderMap(target){if(!state.mapUrl){target.innerHTML='<div class="map-state">Loading official ER:LC map…</div>';return;}target.innerHTML=mapMarkup();const img=target.querySelector("img");img.onerror=()=>{target.innerHTML='<div class="map-state">The official ER:LC map image could not be loaded.</div>';};}
+function callName(call){return call.Description||call.PositionDescriptor||("Emergency call "+(call.CallNumber??""));}
+function renderCalls(){const calls=visibleCalls();$("call-count").textContent=String(state.calls.length);$("calls-count").textContent=String(state.calls.length);const html=calls.length?calls.map(c=>'<div class="list-item"><div><strong>'+esc("Call "+(c.CallNumber??"—")+" • "+callName(c))+'</strong><small>'+esc(c.Team||"Emergency")+" • "+esc(c.PositionDescriptor||"Location unavailable")+'</small></div><div class="list-meta">'+esc(c.StartedAt?new Date(Number(c.StartedAt)*1000).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}):"Active")+'</div></div>').join(""):'<div class="empty">No active emergency calls.</div>';$("overview-calls").innerHTML=html;$("calls-list").innerHTML=html;}
+function renderPlayers(){const players=visiblePlayers();$("player-count").textContent=String(state.players.length);$("map-player-count").textContent=state.players.filter(playerPosition).length+" players plotted";const rows=players.map(p=>{const loc=p.Location||{};return '<tr><td><span class="player-name">'+esc(playerName(p.Player))+'</span></td><td>'+esc(p.Callsign||"—")+'</td><td>'+esc(p.Team||"Unknown")+'</td><td>'+esc(loc.PostalCode||"—")+'</td><td>'+esc([loc.BuildingNumber,loc.StreetName].filter(Boolean).join(" ")||"—")+'</td></tr>';}).join("");$("players-table").innerHTML=rows||'<tr><td colspan="5" class="empty">No players match this search.</td></tr>';const duty=state.players.filter(p=>String(p.Team||"").toLowerCase()!=="civilian").slice(0,8);$("overview-players").innerHTML=duty.length?duty.map(p=>'<div class="list-item"><div><strong>'+esc(playerName(p.Player))+'</strong><small>'+esc(p.Team||"Unknown")+'</small></div><div class="list-meta">'+esc(p.Callsign||"On duty")+'</div></div>').join(""):'<div class="empty">No non-civilian players are currently online.</div>';}
+function render(){const server=state.server||{};$("stat-players").textContent=String(server.CurrentPlayers??state.players.length);$("stat-calls").textContent=String(state.calls.length);$("stat-teams").textContent=String(new Set(state.players.map(p=>p.Team).filter(Boolean)).size);$("server-name").textContent=server.Name||"ER:LC private server";$("last-updated").textContent="Updated "+new Date(state.lastSuccess).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"});renderMap($("map-preview"));renderMap($("map-full"));renderPlayers();renderCalls();}
+async function loadMap(){try{const response=await fetch("/api/v1/map-images",{headers:{accept:"application/json"}});const payload=await response.json();if(!response.ok||!Array.isArray(payload.maps))throw new Error("Map image feed unavailable");const maps=payload.maps.filter(v=>typeof v==="string");state.mapUrl=maps.find(v=>/fall_blank\.png$/i.test(v))||maps.find(v=>/_blank\.png$/i.test(v))||maps[0]||"https://api.erlc.gg/maps/fall_blank.png";}catch{state.mapUrl="https://api.erlc.gg/maps/fall_blank.png";}renderMap($("map-preview"));renderMap($("map-full"));}
+async function refresh(){if(state.loading)return;state.loading=true;try{const response=await fetch("/api/v1/erlc/live",{headers:{accept:"application/json"},cache:"no-store"});const payload=await response.json();if(!response.ok||!payload.ok)throw new Error(payload.error||"ER:LC API request failed.");state.server=payload.server||{};state.players=Array.isArray(payload.players)?payload.players:[];state.calls=Array.isArray(payload.emergencyCalls)?payload.emergencyCalls:[];state.lastSuccess=Date.now();setConnection("online","ER:LC CONNECTED");render();}catch(error){setConnection("error","ER:LC CONNECTION ERROR");if(!state.lastSuccess){$("map-preview").innerHTML='<div class="map-state">'+esc(error.message||"Unable to load ER:LC data.")+'</div>';$("map-full").innerHTML='<div class="map-state">'+esc(error.message||"Unable to load ER:LC data.")+'</div>';$("overview-players").innerHTML='<div class="empty">ER:LC data is unavailable.</div>';$("overview-calls").innerHTML='<div class="empty">ER:LC data is unavailable.</div>';$("players-table").innerHTML='<tr><td colspan="5" class="empty">ER:LC data is unavailable.</td></tr>';$("calls-list").innerHTML='<div class="empty">ER:LC data is unavailable.</div>';}}finally{state.loading=false;}}
+document.addEventListener("click",event=>{const button=event.target.closest("[data-view]");if(button)setView(button.dataset.view);});
+$("search").addEventListener("input",()=>{renderPlayers();renderCalls();});
+setView("overview");loadMap().then(refresh);setInterval(refresh,15000);
 })();
 </script>
-</body></html>
+</body>
+</html>
