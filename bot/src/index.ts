@@ -108,6 +108,24 @@ async function createVerificationSession(env: Env, discordId: string, username: 
   return { sessionId, code, username: account.name, profileUrl: `https://www.roblox.com/users/${account.id}/profile` };
 }
 
+async function assignVerifiedRole(env: Env, discordId: string): Promise<void> {
+  if (!env.DISCORD_BOT_TOKEN) throw new Error("Discord role assignment is not configured.");
+  const roleResponse = await fetch(
+    `https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}/members/${discordId}/roles/${env.DISCORD_VERIFIED_ROLE_ID}`,
+    { method: "PUT", headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}` } }
+  );
+  if (!roleResponse.ok) {
+    const raw = await roleResponse.text();
+    let detail = raw;
+    try {
+      const parsed = JSON.parse(raw) as { message?: string; code?: number };
+      detail = parsed.message ?? raw;
+      if (parsed.code !== undefined) detail += ` (Discord code ${parsed.code})`;
+    } catch { /* Keep the raw response when Discord does not return JSON. */ }
+    throw new Error(`Discord rejected the Verified role assignment (HTTP ${roleResponse.status}): ${detail.slice(0, 240)}. Check that the bot has Manage Roles and that its highest role is above the Verified role.`);
+  }
+}
+
 async function verifyRobloxOwnership(env: Env, sessionId: string, discordId: string): Promise<string> {
   const key = `verify:${sessionId}`;
   const raw = await env.VERIFY_SESSIONS.get(key);
@@ -153,12 +171,7 @@ async function verifyRobloxOwnership(env: Env, sessionId: string, discordId: str
     if (existing.rows.length) {
       const row = existing.rows[0];
       if (String(row.discord_id) === discordId && String(row.roblox_user_id) === String(account.id)) {
-        if (!env.DISCORD_BOT_TOKEN) throw new Error("Discord role assignment is not configured.");
-        const existingRole = await fetch(
-          `https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}/members/${discordId}/roles/${env.DISCORD_VERIFIED_ROLE_ID}`,
-          { method: "PUT", headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}` } }
-        );
-        if (!existingRole.ok) throw new Error("Your account is linked, but Discord could not assign the Verified role. Please contact staff.");
+        await assignVerifiedRole(env, discordId);
         await env.VERIFY_SESSIONS.delete(key);
         await env.VERIFY_SESSIONS.delete(`verify-code:${sessionId}`);
         return "Your Discord and Roblox accounts are already linked. The Verified role is now assigned.";
@@ -171,12 +184,7 @@ async function verifyRobloxOwnership(env: Env, sessionId: string, discordId: str
     });
   } finally { db.close(); }
 
-  if (!env.DISCORD_BOT_TOKEN) throw new Error("Discord role assignment is not configured.");
-  const roleResponse = await fetch(
-    `https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}/members/${discordId}/roles/${env.DISCORD_VERIFIED_ROLE_ID}`,
-    { method: "PUT", headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}` } }
-  );
-  if (!roleResponse.ok) throw new Error("Your account was verified, but Discord could not assign the Verified role. Please contact staff.");
+  await assignVerifiedRole(env, discordId);
   await env.VERIFY_SESSIONS.delete(key);
   await env.VERIFY_SESSIONS.delete(`verify-code:${sessionId}`);
   return `Roblox account @${account.name} successfully verified. Your Verified role has been assigned.`;
