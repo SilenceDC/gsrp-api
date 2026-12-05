@@ -18,6 +18,7 @@ interface Env {
   DISCORD_GUILD_ID?: string;
   DISCORD_VERIFIED_ROLE_ID?: string;
   SESSION_SECRET?: string;
+  ERLC_SERVER_KEY?: string;
 }
 
 const json = (data: unknown, status = 200): Response =>
@@ -196,6 +197,57 @@ async function verificationCheck(request: Request, env: Env): Promise<Response> 
   await env.VERIFY_SESSIONS.delete(`web-verify-code:${sessionId}`);
   return json({ ok: true, message: `Successfully verified Roblox account @${session.username}. Your Discord Verified role has been assigned.` });
 }
+
+async function liveErlcData(env: Env): Promise<Response> {
+  if (!env.ERLC_SERVER_KEY) {
+    return json({ ok: false, error: "ER:LC server key is not configured on the GSRP API Worker." }, 503);
+  }
+
+  try {
+    const upstream = await fetch("https://api.erlc.gg/v2/server?Players=true&EmergencyCalls=true", {
+      headers: { "server-key": env.ERLC_SERVER_KEY, accept: "application/json" }
+    });
+
+    if (!upstream.ok) {
+      return json({ ok: false, error: "ER:LC rejected the live data request.", upstreamStatus: upstream.status }, 502);
+    }
+
+    const payload = await upstream.json() as {
+      Name?: string;
+      CurrentPlayers?: number;
+      MaxPlayers?: number;
+      Players?: unknown;
+      EmergencyCalls?: unknown;
+      error?: string;
+      message?: string;
+    };
+
+    if (payload.error || payload.message) {
+      return json({ ok: false, error: "ER:LC returned an API error." }, 502);
+    }
+
+    return new Response(JSON.stringify({
+      ok: true,
+      fetchedAt: new Date().toISOString(),
+      server: {
+        Name: payload.Name ?? "ER:LC private server",
+        CurrentPlayers: payload.CurrentPlayers ?? (Array.isArray(payload.Players) ? payload.Players.length : 0),
+        MaxPlayers: payload.MaxPlayers ?? null
+      },
+      players: Array.isArray(payload.Players) ? payload.Players : [],
+      emergencyCalls: Array.isArray(payload.EmergencyCalls) ? payload.EmergencyCalls : []
+    }), {
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff"
+      }
+    });
+  } catch {
+    return json({ ok: false, error: "Could not contact the ER:LC API." }, 502);
+  }
+}
+
 async function officialMapImages(): Promise<Response> {
   try {
     const upstream = await fetch("https://api.erlc.gg/maps", {
@@ -315,6 +367,8 @@ export default {
         timestamp: new Date().toISOString()
       });
     }
+
+    if (request.method === "GET" && url.pathname === "/api/v1/erlc/live") return liveErlcData(env);
 
     if (request.method === "GET" && url.pathname === "/api/v1/map-images") {
       return officialMapImages();
