@@ -63,10 +63,12 @@ function randomToken(bytes = 24): string {
   return base64url(crypto.getRandomValues(new Uint8Array(bytes)));
 }
 
-async function beginDiscordLogin(env: Env): Promise<Response> {
+async function beginDiscordLogin(request: Request, env: Env): Promise<Response> {
   if (!env.DISCORD_CLIENT_ID || !env.DISCORD_REDIRECT_URI) return json({ ok: false, error: "Discord website login is not configured." }, 503);
+  const requestedNext = new URL(request.url).searchParams.get("next") || "/verify/";
+  const next = requestedNext.startsWith("/") && !requestedNext.startsWith("//") ? requestedNext : "/verify/";
   const state = randomToken();
-  await env.VERIFY_SESSIONS.put(`oauth-state:${state}`, "1", { expirationTtl: 600 });
+  await env.VERIFY_SESSIONS.put(`oauth-state:${state}`, JSON.stringify({ next }), { expirationTtl: 600 });
   const params = new URLSearchParams({
     client_id: env.DISCORD_CLIENT_ID,
     redirect_uri: env.DISCORD_REDIRECT_URI,
@@ -85,8 +87,14 @@ async function completeDiscordLogin(request: Request, env: Env): Promise<Respons
     return json({ ok: false, error: "Discord login is missing required configuration or parameters." }, 400);
   }
   const stateKey = `oauth-state:${state}`;
-  if (!(await env.VERIFY_SESSIONS.get(stateKey))) return json({ ok: false, error: "Login state expired. Please try again." }, 400);
+  const stateValue = await env.VERIFY_SESSIONS.get(stateKey);
+  if (!stateValue) return json({ ok: false, error: "Login state expired. Please try again." }, 400);
   await env.VERIFY_SESSIONS.delete(stateKey);
+  let returnTo = "/verify/";
+  try {
+    const savedState = JSON.parse(stateValue) as { next?: string };
+    if (savedState.next?.startsWith("/") && !savedState.next.startsWith("//")) returnTo = savedState.next;
+  } catch { /* Older verification login states default to /verify/. */ }
   const tokenResponse = await fetch("https://discord.com/api/v10/oauth2/token", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -112,7 +120,7 @@ async function completeDiscordLogin(request: Request, env: Env): Promise<Respons
   return new Response(null, {
     status: 302,
     headers: {
-      location: "/verify/",
+      location: returnTo,
       "set-cookie": `gsrp_session=${signed}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=86400`,
       "cache-control": "no-store"
     }
@@ -342,6 +350,147 @@ async function officialMapImages(): Promise<Response> {
   }
 }
 
+
+const CAD_BACKUP_TYPES = new Set([
+  "Police", "Fire / Rescue", "EMS", "SWAT", "Air support", "Multiple departments", "Other"
+]);
+
+async function openCadDatabase(request: Request, env: Env): Promise<
+  { ok: true; discordId: string; db: ReturnType<typeof createClient> } |
+  { ok: false; response: Response }
+> {
+  const discordId = await readSession(request, env);
+  if (!discordId) return { ok: false, response: json({ ok: false, error: "Sign in with Discord to access shared CAD incidents." }, 401) };
+  if (!env.TURSO_DATABASE_URL || !env.TURSO_AUTH_TOKEN) {
+    return { ok: false, response: json({ ok: false, error: "Shared CAD storage is not configured." }, 503) };
+  }
+
+  const db = createClient({ url: env.TURSO_DATABASE_URL, authToken: env.TURSO_AUTH_TOKEN });
+  try {
+    const account = await db.execute({
+      sql: "SELECT discord_id FROM verified_accounts WHERE discord_id = ? LIMIT 1",
+      args: [discordId]
+    });
+    if (!account.rows.length) {
+      db.close();
+      return { ok: false, response: json({ ok: false, error: "Verify your Roblox account before accessing shared CAD incidents." }, 403) };
+    }
+    await db.execute(`CREATE TABLE IF NOT EXISTS cad_incidents (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      priority TEXT NOT NULL CHECK (priority IN ('low', 'medium', 'high')),
+      backup_required INTEGER NOT NULL DEFAULT 0,
+      backup_type TEXT NOT NULL,
+      details TEXT NOT NULL DEFAULT '',
+      map_x REAL NOT NULL,
+      map_y REAL NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
+      created_by TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`);
+    await db.execute("CREATE INDEX IF NOT EXISTS idx_cad_incidents_status_created ON cad_incidents(status, created_at DESC)");
+    return { ok: true, discordId, db };
+  } catch (error) {
+    db.close();
+    return { ok: false, response: json({ ok: false, error: error instanceof Error ? error.message : "Could not open shared CAD storage." }, 503) };
+  }
+}
+
+function incidentFromRow(row: Record<string, unknown>) {
+  return {
+    id: String(row.id),
+    title: String(row.title),
+    priority: String(row.priority),
+    backup: Number(row.backup_required) === 1,
+    backupType: String(row.backup_type),
+    details: String(row.details ?? ""),
+    x: Number(row.map_x),
+    y: Number(row.map_y),
+    status: String(row.status),
+    createdAt: String(row.created_at)
+  };
+}
+
+async function cadIncidents(request: Request, env: Env): Promise<Response> {
+  const access = await openCadDatabase(request, env);
+  if (!access.ok) return access.response;
+  const { db, discordId } = access;
+  try {
+    if (request.method === "GET") {
+      const result = await db.execute(
+        "SELECT id, title, priority, backup_required, backup_type, details, map_x, map_y, status, created_at FROM cad_incidents ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, created_at DESC LIMIT 200"
+      );
+      return json({ ok: true, incidents: result.rows.map((row) => incidentFromRow(row as Record<string, unknown>)) });
+    }
+
+    if (request.method === "POST") {
+      let body: {
+        title?: string;
+        priority?: string;
+        backup?: boolean;
+        backupType?: string;
+        details?: string;
+        x?: number;
+        y?: number;
+      };
+      try { body = await request.json() as typeof body; }
+      catch { return json({ ok: false, error: "Invalid incident data." }, 400); }
+
+      const title = String(body.title ?? "").trim();
+      const priority = String(body.priority ?? "medium").toLowerCase();
+      const backup = body.backup === true;
+      const backupType = String(body.backupType ?? "Police");
+      const details = String(body.details ?? "").trim();
+      const x = Number(body.x);
+      const y = Number(body.y);
+      if (!title || title.length > 90) return json({ ok: false, error: "Incident title must be between 1 and 90 characters." }, 400);
+      if (!["low", "medium", "high"].includes(priority)) return json({ ok: false, error: "Choose a valid incident priority." }, 400);
+      if (!CAD_BACKUP_TYPES.has(backupType)) return json({ ok: false, error: "Choose a valid backup type." }, 400);
+      if (details.length > 180) return json({ ok: false, error: "Incident details must be 180 characters or fewer." }, 400);
+      if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 100 || y < 0 || y > 100) {
+        return json({ ok: false, error: "Incident map position is invalid." }, 400);
+      }
+
+      const id = crypto.randomUUID();
+      const createdAt = new Date().toISOString();
+      await db.execute({
+        sql: "INSERT INTO cad_incidents (id, title, priority, backup_required, backup_type, details, map_x, map_y, status, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)",
+        args: [id, title, priority, backup ? 1 : 0, backupType, details, x, y, discordId, createdAt, createdAt]
+      });
+      return json({
+        ok: true,
+        incident: { id, title, priority, backup, backupType, details, x, y, status: "open", createdAt }
+      }, 201);
+    }
+
+    return json({ ok: false, error: "Method not allowed." }, 405);
+  } catch (error) {
+    return json({ ok: false, error: error instanceof Error ? error.message : "Could not access shared incidents." }, 500);
+  } finally { db.close(); }
+}
+
+async function updateCadIncident(request: Request, env: Env, incidentId: string): Promise<Response> {
+  const access = await openCadDatabase(request, env);
+  if (!access.ok) return access.response;
+  const { db, discordId } = access;
+  try {
+    let body: { status?: string };
+    try { body = await request.json() as { status?: string }; }
+    catch { return json({ ok: false, error: "Invalid incident update." }, 400); }
+    const status = String(body.status ?? "");
+    if (status !== "open" && status !== "resolved") return json({ ok: false, error: "Incident status must be open or resolved." }, 400);
+    const result = await db.execute({
+      sql: "UPDATE cad_incidents SET status = ?, updated_at = ? WHERE id = ?",
+      args: [status, new Date().toISOString(), incidentId]
+    });
+    if (result.rowsAffected === 0) return json({ ok: false, error: "Incident was not found." }, 404);
+    return json({ ok: true, id: incidentId, status, updatedBy: discordId });
+  } catch (error) {
+    return json({ ok: false, error: error instanceof Error ? error.message : "Could not update incident." }, 500);
+  } finally { db.close(); }
+}
+
 async function databaseStatus(env: Env): Promise<{
   status: "connected" | "not_configured" | "unavailable";
   message?: string;
@@ -369,7 +518,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
-    if (request.method === "GET" && url.pathname === "/auth/discord") return beginDiscordLogin(env);
+    if (request.method === "GET" && url.pathname === "/auth/discord") return beginDiscordLogin(request, env);
     if (request.method === "GET" && url.pathname === "/auth/discord/callback") return completeDiscordLogin(request, env);
     if (request.method === "GET" && url.pathname === "/api/v1/me") {
       const discordId = await readSession(request, env);
@@ -395,6 +544,20 @@ export default {
         status: "online",
         timestamp: new Date().toISOString()
       });
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/v1/cad/access") {
+      const access = await openCadDatabase(request, env);
+      if (!access.ok) return access.response;
+      access.db.close();
+      return json({ ok: true, authenticated: true, canUseCad: true });
+    }
+    if ((request.method === "GET" || request.method === "POST") && url.pathname === "/api/v1/cad/incidents") {
+      return cadIncidents(request, env);
+    }
+    const incidentMatch = url.pathname.match(/^\/api\/v1\/cad\/incidents\/([A-Za-z0-9-]{1,64})$/);
+    if (request.method === "PATCH" && incidentMatch) {
+      return updateCadIncident(request, env, incidentMatch[1]);
     }
 
     if (request.method === "GET" && url.pathname === "/api/v1/erlc/live") return liveErlcData(env);
