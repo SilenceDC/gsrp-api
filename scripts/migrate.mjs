@@ -57,7 +57,10 @@ try {
   const requiredTables = [
     "users", "auth_identities", "platform_roles", "user_platform_roles",
     "agencies", "agency_roles", "agency_memberships", "units", "unit_members",
-    "incidents", "incident_agencies", "incident_assignments", "audit_logs"
+    "incidents", "incident_agencies", "incident_assignments", "audit_logs",
+    "government_documents", "government_document_versions", "government_document_comments",
+    "government_document_approvals", "agency_application_forms", "agency_applications",
+    "agency_personnel_actions"
   ];
   const tableResult = await client.execute(
     "SELECT name FROM sqlite_master WHERE type = 'table'"
