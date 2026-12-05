@@ -37,6 +37,7 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - run: npm run build
       - run: npm run typecheck
 
   deploy:
@@ -64,6 +65,8 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install
+      - name: Build government portal
+        run: npm run build
       - name: TypeScript validation
         run: npm run typecheck
       - name: Report deployment configuration
