@@ -206,11 +206,6 @@ function renderMain() {
 }
 
 function bindViewEvents() {
-  document.querySelectorAll("[data-tab]").forEach((button) => {
-    button.addEventListener("click", () => {
-      if (button.dataset.tab) setTab(button.dataset.tab);
-    });
-  });
   document.querySelectorAll("[data-open-document]").forEach((button) => {
     button.addEventListener("click", () => openDocument(button.dataset.openDocument));
   });
@@ -459,9 +454,11 @@ async function openDocument(id) {
   closeCollaboration();
   try {
     const result = await api("/api/v1/government/documents/" + encodeURIComponent(id));
-    state.activeDocument = result.document;
+    const permissions = await api("/api/v1/government/documents/" + encodeURIComponent(id) + "/access");
+    if (!permissions.canRead) throw new Error("You do not have permission to view this document.");
+    state.activeDocument = { ...result.document, ...permissions };
     renderEditor();
-    connectCollaboration(state.activeDocument);
+    if (state.activeDocument.canEdit) connectCollaboration(state.activeDocument);
   } catch (error) { notify(error.message, "error"); }
 }
 
@@ -481,11 +478,21 @@ function renderEditor() {
   $("editor-comments").innerHTML = '<div class="loading">Loading comments…</div>';
   $("editor-versions").innerHTML = '<div class="loading">Loading versions…</div>';
   $("editor-close").onclick = closeEditor;
+  $("editor-content").readOnly = !doc.canEdit;
+  $("editor-document-title").readOnly = !doc.canEdit;
+  $("editor-summary").readOnly = !doc.canEdit;
+  $("editor-save").classList.toggle("hidden", !doc.canEdit);
+  $("editor-submit").classList.toggle("hidden", !doc.canSubmit);
+  $("editor-approve").classList.toggle("hidden", !doc.canApprove);
+  $("editor-reject").classList.toggle("hidden", !doc.canApprove);
+  $("editor-publish").classList.toggle("hidden", !doc.canPublish);
+  $("editor-save-state").textContent = doc.canEdit ? "Connecting…" : "Read-only official record";
   $("editor-save").onclick = () => saveDocument(true);
   $("editor-submit").onclick = () => documentAction("submit");
   $("editor-approve").onclick = () => documentAction("approve", "approved");
   $("editor-reject").onclick = () => documentAction("approve", "rejected");
   $("editor-publish").onclick = () => documentAction("publish");
+  $("editor-comment-form").classList.toggle("hidden", !state.verified);
   $("editor-comment-form").onsubmit = postComment;
   loadDocumentSubresources(doc.id);
 }
