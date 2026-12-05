@@ -57,6 +57,32 @@ jobs:
       - name: Deploy API, website, and CAD assets
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
         run: npx wrangler deploy --config wrangler.jsonc
+      - name: Verify official ER:LC map feed and image
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          node --input-type=module <<'NODE'
+          const response = await fetch("https://gsrp-api.gsrp.workers.dev/api/v1/map-images");
+          if (!response.ok) throw new Error(`GSRP map feed returned HTTP ${response.status}`);
+          const payload = await response.json();
+          if (!Array.isArray(payload.maps) || payload.maps.length === 0) {
+            throw new Error("GSRP did not return any official ER:LC map images.");
+          }
+
+          const imageResponse = await fetch(payload.maps[0]);
+          if (!imageResponse.ok) throw new Error("Could not fetch the first official ER:LC map image.");
+          const image = Buffer.from(await imageResponse.arrayBuffer());
+          if (image.subarray(1, 4).toString("ascii") !== "PNG") {
+            throw new Error("The official ER:LC map response was not a PNG image.");
+          }
+
+          const width = image.readUInt32BE(16);
+          const height = image.readUInt32BE(20);
+          if (width !== 5355 || height !== 5355) {
+            throw new Error(`Unexpected ER:LC map dimensions: ${width}x${height}; expected 5355x5355.`);
+          }
+
+          console.log(`Verified ${payload.maps.length} official ER:LC map images. First image: ${width}x${height}px.`);
+          NODE
       - name: Install Discord public key
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.DISCORD_PUBLIC_KEY != '' }}
         run: printf '%s' "$DISCORD_PUBLIC_KEY" | npx wrangler secret put DISCORD_PUBLIC_KEY --name gsrp-discord-bot
