@@ -5,6 +5,17 @@ on:
     branches: [main]
     paths:
       - "src/**"
+      - "migrations/**"
+      - "bot/**"
+      - "public/**"
+      - "wrangler.jsonc"
+      - "package.json"
+      - "tsconfig.json"
+      - ".github/workflows/deploy.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
       - "bot/**"
       - "public/**"
       - "wrangler.jsonc"
@@ -17,7 +28,19 @@ permissions:
   contents: read
 
 jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run typecheck
+
   deploy:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
