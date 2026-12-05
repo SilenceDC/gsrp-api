@@ -8,11 +8,11 @@ const json = (data: unknown, status = 200): Response =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
   });
 
-function fromHex(hex: string, expectedBytes: number): Uint8Array {
+function fromHex(hex: string, expectedBytes: number): Uint8Array<ArrayBuffer> {
   if (hex.length !== expectedBytes * 2 || !/^[0-9a-f]+$/i.test(hex)) {
     throw new Error("Invalid hexadecimal value");
   }
-  const bytes = new Uint8Array(expectedBytes);
+  const bytes = new Uint8Array(new ArrayBuffer(expectedBytes));
   for (let i = 0; i < bytes.length; i++) {
     bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
   }
