@@ -165,9 +165,16 @@ jobs:
             body: JSON.stringify([
             { name: 'verify', description: 'Verify your Roblox account' },
             { name: 'ping', description: 'Check whether the GSRP bot is responding' },
-            { name: 'unlink', description: 'Unlink your Roblox account from Discord' }
+            { name: 'unlink', description: 'Unlink your Roblox account from Discord' },
+            { name: 'erlc-info', description: 'View ER:LC private server status' },
+            { name: 'erlc-players', description: 'View players currently in the ER:LC server' },
+            { name: 'erlc-join-logs', description: 'View recent ER:LC join and leave logs' },
+            { name: 'erlc-kill-logs', description: 'View recent ER:LC kill logs' },
+            { name: 'erlc-command-logs', description: 'View recent ER:LC command logs' },
+            { name: 'erlc-mod-calls', description: 'View recent ER:LC moderator calls' },
+            { name: 'erlc-bans', description: 'View the ER:LC server ban list' }
           ])
           });
           if (!response.ok) throw new Error('Discord command registration failed: HTTP ' + response.status + ' ' + await response.text());
-          console.log('Registered /verify, /ping and /unlink in the GSRP test server.');
+          console.log('Registered verification, unlink, ping, and ER:LC read-only commands in the GSRP test server.');
           NODE
