@@ -133,11 +133,14 @@ async function listAgencies(db: Db, env: GovernmentEnv, discordId: string | null
     return response({ ok: true, agencies: result.rows });
   }
   const result = await db.execute({
-    sql: `SELECT a.id, a.code, a.name, a.agency_type, a.visibility, a.agency_status, ar.name AS role_name
+    sql: `SELECT DISTINCT a.id, a.code, a.name, a.agency_type, a.visibility, a.agency_status, ar.name AS role_name
       FROM agencies a
-      JOIN agency_memberships am ON am.agency_id = a.id AND am.user_id = ?
+      LEFT JOIN agency_memberships am ON am.agency_id = a.id AND am.user_id = ? AND am.membership_status = 'active'
       LEFT JOIN agency_roles ar ON ar.id = am.agency_role_id
-      WHERE am.membership_status = 'active' AND a.agency_status = 'active'
+      WHERE a.agency_status = 'active'
+        AND (a.visibility = 'public'
+          OR EXISTS (SELECT 1 FROM agency_application_forms f WHERE f.agency_id = a.id AND f.is_open = 1)
+          OR am.id IS NOT NULL)
       ORDER BY a.name`,
     args: [`discord:${discordId}`]
   });
@@ -701,7 +704,18 @@ export async function handleGovernmentApi(
       if (publicMatch && request.method === "GET") return documentSubresource(request, db, env, null, publicMatch[1], publicMatch[2]);
       return response({ ok: false, error: "Sign in with Discord to access this government feature." }, 401);
     }
-    if (!(await verified(db, discordId))) return response({ ok: false, error: "Verify your Roblox account before accessing government administration." }, 403);
+    if (!(await verified(db, discordId))) {
+      if (request.method === "GET" && url.pathname === "/api/v1/government/agencies") return listAgencies(db, env, null);
+      let publicMatch = url.pathname.match(/^\/api\/v1\/government\/documents\/([A-Za-z0-9_-]{1,80})\/access$/);
+      if (publicMatch && request.method === "GET") return documentAccess(db, env, null, publicMatch[1]);
+      publicMatch = url.pathname.match(/^\/api\/v1\/government\/documents\/([A-Za-z0-9_-]{1,80})$/);
+      if (publicMatch && request.method === "GET") return readDocument(request, db, env, null, publicMatch[1]);
+      publicMatch = url.pathname.match(/^\/api\/v1\/government\/agencies\/([A-Za-z0-9_-]{1,80})\/application-form$/);
+      if (publicMatch && request.method === "GET") return applicationForm(request, db, env, null, publicMatch[1]);
+      publicMatch = url.pathname.match(/^\/api\/v1\/government\/documents\/([A-Za-z0-9_-]{1,80})\/(versions|comments)$/);
+      if (publicMatch && request.method === "GET") return documentSubresource(request, db, env, null, publicMatch[1], publicMatch[2]);
+      return response({ ok: false, error: "Verify your Roblox account before accessing government administration." }, 403);
+    }
     return await handleAuthenticated(request, db, env, discordId, url.pathname) ??
       response({ ok: false, error: "Government API route not found." }, 404);
   } catch (error) {
