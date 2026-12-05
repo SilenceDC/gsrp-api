@@ -16,12 +16,17 @@ const required = [
   'data-view="calls"',
   '/api/v1/erlc/live',
   '/api/v1/map-image',
+  'snow_postals.png',
   'OFFICIAL ER:LC MAP',
   'setInterval(refresh,15000)',
   'function bindMap(',
   'target.onwheel=e=>',
   '/api/v1/cad/incidents',
-  'Mark resolved',
+  'Close incident',
+  'id="close-incident"',
+  'ERLC_WORLD_COORDINATE_SPAN = 3121',
+  'target.ondragstart=e=>{e.preventDefault();return false;}',
+  'e.preventDefault();dragging=true',
   'loadMap();refresh();'
 ];
 const forbidden = [
