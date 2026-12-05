@@ -286,11 +286,12 @@ async function submitApplication(request: Request, db: Db, discordId: string, ag
   }
   if (JSON.stringify(answers).length > 16000) return response({ ok: false, error: "Application answers are too large." }, 413);
   const account = await db.execute({ sql: "SELECT roblox_username FROM verified_accounts WHERE discord_id = ?", args: [discordId] });
-  const result = await db.execute({
+  const applicationId = id();
+  await db.execute({
     sql: "INSERT INTO agency_applications (id, agency_id, applicant_discord_id, applicant_roblox_username, answers_json, application_status, submitted_at, updated_at) VALUES (?, ?, ?, ?, ?, 'submitted', ?, ?)",
-    args: [id(), agencyId, discordId, String(account.rows[0]?.roblox_username ?? ""), JSON.stringify(answers), now(), now()]
+    args: [applicationId, agencyId, discordId, String(account.rows[0]?.roblox_username ?? ""), JSON.stringify(answers), now(), now()]
   });
-  return response({ ok: true, applicationId: result.lastInsertRowid ? String(result.lastInsertRowid) : undefined, message: "Application submitted." }, 201);
+  return response({ ok: true, applicationId, message: "Application submitted." }, 201);
 }
 
 async function listApplications(request: Request, db: Db, env: GovernmentEnv, discordId: string): Promise<Response> {
@@ -350,6 +351,9 @@ async function createPersonnelAction(request: Request, db: Db, env: GovernmentEn
   if (!/^\d{17,20}$/.test(target) || !["promotion", "demotion", "infraction", "commendation", "termination", "note"].includes(actionType) || !reason || reason.length > 2000) {
     return response({ ok: false, error: "A valid target, action type and reason are required." }, 400);
   }
+  if (!(await verified(db, target))) return response({ ok: false, error: "The target must have a verified Roblox account." }, 400);
+  const member = await db.execute({ sql: "SELECT id FROM agency_memberships WHERE agency_id = ? AND user_id = ? AND membership_status = 'active'", args: [agencyId, "discord:" + target] });
+  if (!member.rows.length && actionType !== "termination") return response({ ok: false, error: "The target must be an active member of this agency." }, 400);
   const evidence = parseJsonArray(body.evidence, 10) ?? [];
   const recordId = id();
   await db.execute({
@@ -424,6 +428,7 @@ async function updateDocument(request: Request, db: Db, env: GovernmentEnv, disc
   const permission = await documentPermission(db, env, discordId, documentId, "documents.edit");
   if (!permission.document) return response({ ok: false, error: "Document not found." }, 404);
   if (!permission.allowed) return response({ ok: false, error: "You do not have permission to edit this document." }, 403);
+  if (["published", "archived"].includes(String(permission.document.document_status))) return response({ ok: false, error: "Published or archived documents are locked. Create a new bill or revision instead." }, 409);
   const body = await readJson(request);
   if (!body) return response({ ok: false, error: "Invalid document update." }, 400);
   const current = await db.execute({ sql: "SELECT title, summary, content_json FROM government_documents WHERE id = ?", args: [documentId] });
@@ -438,7 +443,7 @@ async function updateDocument(request: Request, db: Db, env: GovernmentEnv, disc
   const timestamp = now();
   await db.execute({
     sql: "INSERT INTO government_document_versions (id, document_id, version_number, title, summary, content_json, changed_by_discord_id, change_note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    args: [id(), documentId, versionNumber, String(previous.title), String(previous.summary), String(previous.content_json), discordId, String(body.changeNote ?? "Saved changes").slice(0, 300), timestamp]
+    args: [id(), documentId, versionNumber, title, summary, contentJson, discordId, String(body.changeNote ?? "Saved changes").slice(0, 300), timestamp]
   });
   await db.execute({
     sql: "UPDATE government_documents SET title = ?, summary = ?, content_json = ?, document_status = CASE WHEN document_status = 'rejected' THEN 'draft' ELSE document_status END, updated_by_discord_id = ?, updated_at = ? WHERE id = ?",
@@ -456,8 +461,10 @@ async function documentWorkflow(request: Request, db: Db, env: GovernmentEnv, di
   const body = await readJson(request) ?? {};
   const timestamp = now();
   if (action === "submit") {
+    if (!["draft", "rejected"].includes(String(permission.document.document_status))) return response({ ok: false, error: "Only draft or rejected documents can be submitted for review." }, 409);
     await db.execute({ sql: "UPDATE government_documents SET document_status = 'under_review', updated_by_discord_id = ?, updated_at = ? WHERE id = ?", args: [discordId, timestamp, documentId] });
   } else if (action === "approve") {
+    if (String(permission.document.document_status) !== "under_review") return response({ ok: false, error: "Only documents under review can be approved." }, 409);
     const decision = String(body.decision ?? "approved");
     if (!["approved", "rejected"].includes(decision)) return response({ ok: false, error: "Decision must be approved or rejected." }, 400);
     await db.execute({
@@ -560,6 +567,13 @@ export async function handleGovernmentApi(
         sql: "SELECT id, agency_id, document_type, document_number, title, summary, document_status, is_public, updated_at, published_at FROM government_documents WHERE document_status = 'published' AND is_public = 1 ORDER BY published_at DESC LIMIT 100"
       });
       if (!discordId) return response({ ok: true, documents: result.rows });
+      if (!(await verified(db, discordId))) return response({ ok: true, documents: result.rows });
+      if (isPlatformAdmin(env, discordId)) {
+        const all = await db.execute({
+          sql: "SELECT id, agency_id, document_type, document_number, title, summary, document_status, is_public, updated_at, published_at FROM government_documents ORDER BY updated_at DESC LIMIT 200"
+        });
+        return response({ ok: true, documents: all.rows });
+      }
       const agencies = await db.execute({
         sql: "SELECT agency_id FROM agency_memberships WHERE user_id = ? AND membership_status = 'active'",
         args: [`discord:${discordId}`]
