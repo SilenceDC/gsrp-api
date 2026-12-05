@@ -40,6 +40,7 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - run: node scripts/check-migrations.mjs
       - run: npm run build
       - run: npm run typecheck
       - run: node scripts/check-cad.mjs
@@ -78,6 +79,13 @@ jobs:
         run: node scripts/check-cad.mjs
       - name: Official ER:LC map validation
         run: node scripts/check-map.mjs
+      - name: Require database and platform administrator configuration
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+          test -n "$TURSO_DATABASE_URL" || { echo "::error::Missing TURSO_DATABASE_URL; refusing to deploy the government APIs without their database."; exit 1; }
+          test -n "$TURSO_AUTH_TOKEN" || { echo "::error::Missing TURSO_AUTH_TOKEN; refusing to deploy the government APIs without database access."; exit 1; }
+          test -n "$PLATFORM_ADMIN_DISCORD_IDS" || { echo "::error::Missing PLATFORM_ADMIN_DISCORD_IDS; configure the initial government platform administrator before deployment."; exit 1; }
       - name: Report deployment configuration
         run: |
           if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
@@ -109,7 +117,6 @@ jobs:
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.ERLC_SERVER_KEY != '' }}
         run: printf '%s' "$ERLC_SERVER_KEY" | npx wrangler secret put ERLC_SERVER_KEY --name gsrp-api
       - name: Apply database migrations
-        if: ${{ env.TURSO_DATABASE_URL != '' && env.TURSO_AUTH_TOKEN != '' }}
         run: npm run migrate
       - name: Deploy API, website, and CAD assets
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
