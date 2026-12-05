@@ -138,8 +138,8 @@ function renderLegislation() {
   return '<div class="page-heading"><div><div class="eyebrow">PUBLIC RECORDS & INTERNAL DRAFTS</div><h1>Legislation & documents</h1><p>Bills, laws, executive orders, policies and official documents.</p></div>' +
     '<button class="button button-primary" data-action="new-document">＋ Create document</button></div>' +
     '<div class="filter-row"><input id="document-search" class="field search-field" placeholder="Search title, number or summary"><select id="document-filter" class="field"><option value="">All document types</option><option value="bill">Bills</option><option value="law">Laws</option><option value="executive_order">Executive orders</option><option value="policy">Policies</option><option value="official_document">Official documents</option></select></div>' +
-    (state.documents.length ? '<div id="document-list" class="doc-grid">' + state.documents.map(documentCard).join("") + "</div>" :
-      '<div class="empty-state"><strong>No documents available</strong><span>Published records appear here. Agency drafts are visible to permitted members.</span></div>');
+    '<div id="document-list" class="doc-grid">' + (state.documents.length ? state.documents.map(documentCard).join("") :
+      '<div class="empty-state"><strong>No documents available</strong><span>Published records appear here. Agency drafts are visible to permitted members.</span></div>') + "</div>";
 }
 
 function agencyOptions() {
@@ -761,9 +761,10 @@ async function documentAction(action, decision) {
       method: "POST", body: json(body)
     });
     const refreshed = await api("/api/v1/government/documents/" + encodeURIComponent(state.activeDocument.id));
-    state.activeDocument = refreshed.document;
+    const permissions = await api("/api/v1/government/documents/" + encodeURIComponent(state.activeDocument.id) + "/access");
+    state.activeDocument = { ...refreshed.document, ...permissions };
     renderEditor();
-    connectCollaboration(state.activeDocument);
+    if (state.activeDocument.canEdit) connectCollaboration(state.activeDocument);
     await loadDocuments();
     notify("Document " + action + " completed.", "success");
   } catch (error) { notify(error.message, "error"); }
