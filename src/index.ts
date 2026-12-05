@@ -196,7 +196,7 @@ async function verificationCheck(request: Request, env: Env): Promise<Response> 
   await env.VERIFY_SESSIONS.delete(`web-verify-code:${sessionId}`);
   return json({ ok: true, message: `Successfully verified Roblox account @${session.username}. Your Discord Verified role has been assigned.` });
 }
-\nasync function officialMapImages(): Promise<Response> {
+async function officialMapImages(): Promise<Response> {
   try {
     const upstream = await fetch("https://api.erlc.gg/maps", {
       headers: { accept: "application/json" }
