@@ -77,8 +77,7 @@ CREATE TABLE IF NOT EXISTS agency_applications (
   reviewer_discord_id TEXT,
   review_note TEXT NOT NULL DEFAULT '',
   submitted_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL,
-  UNIQUE (agency_id, applicant_discord_id, application_status)
+  updated_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS agency_personnel_actions (
