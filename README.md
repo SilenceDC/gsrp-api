@@ -28,11 +28,11 @@ Fresh GSRP platform repository. This repository is intentionally independent of 
 - `DISCORD_APPLICATION_ID` (or `DISCORD_CLIENT_ID`)
 - `DISCORD_CLIENT_SECRET`
 - `SESSION_SECRET`
-- `ERLC_SERVER_KEY` (ER:LC private-server API key; required for ER:LC commands)
+- `ERLC_API_KEY` (existing ER:LC private-server API key; required for ER:LC commands)
 
 ## ER:LC Discord commands
 
-The Discord Worker uses the official ER:LC v2 API with the server key stored as the `ERLC_SERVER_KEY` Cloudflare Worker secret. The deployment workflow installs it from the matching GitHub Actions repository secret.
+The Discord Worker uses the official ER:LC v2 API with the server key stored as the `ERLC_SERVER_KEY` Cloudflare Worker secret. The deployment workflow installs it from the existing GitHub Actions repository secret named `ERLC_API_KEY`.
 
 Available read-only commands:
 
