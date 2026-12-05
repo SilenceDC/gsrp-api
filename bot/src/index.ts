@@ -27,7 +27,7 @@ type Interaction = {
   type: number;
   guild_id?: string;
   channel_id?: string;
-  member?: { user?: { id?: string } };
+  member?: { user?: { id?: string }; roles?: string[]; permissions?: string };
   user?: { id?: string };
   data?: {
     name?: string;
@@ -291,6 +291,15 @@ async function handleInteraction(interaction: Interaction, env: Env, ctx: Worker
   if (!discordId) return json(response("Could not identify your Discord account."));
   if (interaction.guild_id !== env.DISCORD_GUILD_ID) return json(response("Verification is only available in the GSRP test server."));
   if (interaction.type === 2 && interaction.data?.name?.startsWith("erlc-")) {
+    const configuredRoles = (env.DISCORD_ERLC_ALLOWED_ROLE_IDS ?? "").split(",").map((role) => role.trim()).filter(Boolean);
+    const memberRoles = interaction.member?.roles ?? [];
+    const permissions = BigInt(interaction.member?.permissions ?? "0");
+    const hasStaffAccess = configuredRoles.length
+      ? configuredRoles.some((role) => memberRoles.includes(role))
+      : (permissions & 8n) === 8n || (permissions & 32n) === 32n;
+    if (!hasStaffAccess) {
+      return json(response("You need Administrator or Manage Server permissions to use ER:LC staff data commands."));
+    }
     const commandName = interaction.data.name;
     ctx.waitUntil((async () => {
       try {
