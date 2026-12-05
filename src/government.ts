@@ -725,6 +725,67 @@ async function documentWorkflow(request: Request, db: Db, env: GovernmentEnv, di
   return response({ ok: true, id: documentId, action });
 }
 
+async function readDocumentVersion(
+  db: Db, env: GovernmentEnv, discordId: string | null, documentId: string, versionNumber: number
+): Promise<Response> {
+  const permission = discordId
+    ? await documentPermission(db, env, discordId, documentId, "documents.read")
+    : { document: null, allowed: false };
+  if (!permission.document) {
+    const doc = await db.execute({
+      sql: "SELECT document_status, is_public FROM government_documents WHERE id = ?",
+      args: [documentId]
+    });
+    if (!doc.rows.length) return response({ ok: false, error: "Document not found." }, 404);
+    if (String(doc.rows[0].document_status) !== "published" || Number(doc.rows[0].is_public) !== 1) {
+      return response({ ok: false, error: "Sign in to view this document version." }, 401);
+    }
+  } else if (!permission.allowed && !(String(permission.document.document_status) === "published" && Number(permission.document.is_public) === 1)) {
+    return response({ ok: false, error: "You do not have permission to view this document version." }, 403);
+  }
+  const version = await db.execute({
+    sql: "SELECT version_number, title, summary, content_json, changed_by_discord_id, change_note, created_at FROM government_document_versions WHERE document_id = ? AND version_number = ?",
+    args: [documentId, versionNumber]
+  });
+  if (!version.rows.length) return response({ ok: false, error: "Document version not found." }, 404);
+  let content: unknown = {};
+  try { content = JSON.parse(String(version.rows[0].content_json)); } catch {}
+  return response({ ok: true, version: { ...version.rows[0], content } });
+}
+
+async function restoreDocumentVersion(
+  db: Db, env: GovernmentEnv, discordId: string, documentId: string, versionNumber: number
+): Promise<Response> {
+  const permission = await documentPermission(db, env, discordId, documentId, "documents.edit");
+  if (!permission.document) return response({ ok: false, error: "Document not found." }, 404);
+  if (!permission.allowed) return response({ ok: false, error: "You do not have permission to restore this document." }, 403);
+  if (!["draft", "rejected"].includes(String(permission.document.document_status))) {
+    return response({ ok: false, error: "Only draft or rejected documents can be restored." }, 409);
+  }
+  const source = await db.execute({
+    sql: "SELECT title, summary, content_json FROM government_document_versions WHERE document_id = ? AND version_number = ?",
+    args: [documentId, versionNumber]
+  });
+  if (!source.rows.length) return response({ ok: false, error: "Document version not found." }, 404);
+  const latest = await db.execute({
+    sql: "SELECT COALESCE(MAX(version_number), 0) AS latest FROM government_document_versions WHERE document_id = ?",
+    args: [documentId]
+  });
+  const nextVersion = Number(latest.rows[0]?.latest ?? 0) + 1;
+  const snapshot = source.rows[0];
+  const timestamp = now();
+  await db.execute({
+    sql: "INSERT INTO government_document_versions (id, document_id, version_number, title, summary, content_json, changed_by_discord_id, change_note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    args: [id(), documentId, nextVersion, snapshot.title, snapshot.summary, snapshot.content_json, discordId, `Restored version ${versionNumber}`, timestamp]
+  });
+  await db.execute({
+    sql: "UPDATE government_documents SET title = ?, summary = ?, content_json = ?, updated_by_discord_id = ?, updated_at = ? WHERE id = ?",
+    args: [snapshot.title, snapshot.summary, snapshot.content_json, discordId, timestamp, documentId]
+  });
+  await audit(db, discordId, "document.version.restored", "government_document", documentId, { sourceVersion: versionNumber, newVersion: nextVersion });
+  return response({ ok: true, documentId, restoredFrom: versionNumber, version: nextVersion });
+}
+
 async function documentSubresource(request: Request, db: Db, env: GovernmentEnv, discordId: string | null, documentId: string, resource: string): Promise<Response> {
   const permission = discordId ? await documentPermission(db, env, discordId, documentId, "documents.read") : { document: null, allowed: false };
   if (!permission.document) {
@@ -800,6 +861,10 @@ async function handleAuthenticated(
   }
   match = pathname.match(/^\/api\/v1\/government\/documents\/([A-Za-z0-9_-]{1,80})\/(submit|approve|publish)$/);
   if (match && request.method === "POST") return documentWorkflow(request, db, env, discordId, match[1], match[2]);
+  match = pathname.match(/^\/api\/v1\/government\/documents\/([A-Za-z0-9_-]{1,80})\/versions\/([0-9]+)$/);
+  if (match && request.method === "GET") return readDocumentVersion(db, env, discordId, match[1], Number(match[2]));
+  match = pathname.match(/^\/api\/v1\/government\/documents\/([A-Za-z0-9_-]{1,80})\/versions\/([0-9]+)\/restore$/);
+  if (match && request.method === "POST") return restoreDocumentVersion(db, env, discordId, match[1], Number(match[2]));
   match = pathname.match(/^\/api\/v1\/government\/documents\/([A-Za-z0-9_-]{1,80})\/(versions|comments)$/);
   if (match) return documentSubresource(request, db, env, discordId, match[1], match[2]);
   if (pathname === "/api/v1/government/documents" && request.method === "POST") {
@@ -861,6 +926,8 @@ export async function handleGovernmentApi(
       if (publicMatch && request.method === "GET") return documentAccess(db, env, null, publicMatch[1]);
       publicMatch = url.pathname.match(/^\/api\/v1\/government\/documents\/([A-Za-z0-9_-]{1,80})$/);
       if (publicMatch && request.method === "GET") return readDocument(request, db, env, null, publicMatch[1]);
+      publicMatch = url.pathname.match(/^\/api\/v1\/government\/documents\/([A-Za-z0-9_-]{1,80})\/versions\/([0-9]+)$/);
+      if (publicMatch && request.method === "GET") return readDocumentVersion(db, env, null, publicMatch[1], Number(publicMatch[2]));
       publicMatch = url.pathname.match(/^\/api\/v1\/government\/documents\/([A-Za-z0-9_-]{1,80})\/(versions|comments)$/);
       if (publicMatch && request.method === "GET") return documentSubresource(request, db, env, null, publicMatch[1], publicMatch[2]);
       return response({ ok: false, error: "Sign in with Discord to access this government feature." }, 401);
