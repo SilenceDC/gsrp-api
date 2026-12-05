@@ -53,6 +53,7 @@ jobs:
       DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
       DISCORD_CLIENT_SECRET: ${{ secrets.DISCORD_CLIENT_SECRET }}
       SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+      PLATFORM_ADMIN_DISCORD_IDS: ${{ secrets.PLATFORM_ADMIN_DISCORD_IDS }}
       DISCORD_APPLICATION_ID: ${{ secrets.DISCORD_APPLICATION_ID }}
     steps:
       - name: Check out source
@@ -89,6 +90,9 @@ jobs:
           if [ -n "$DISCORD_CLIENT_SECRET" ]; then printf '%s' "$DISCORD_CLIENT_SECRET" | npx wrangler secret put DISCORD_CLIENT_SECRET --name gsrp-api; fi
           if [ -n "$SESSION_SECRET" ]; then printf '%s' "$SESSION_SECRET" | npx wrangler secret put SESSION_SECRET --name gsrp-api; fi
           if [ -n "$DISCORD_BOT_TOKEN" ]; then printf '%s' "$DISCORD_BOT_TOKEN" | npx wrangler secret put DISCORD_BOT_TOKEN --name gsrp-api; fi
+      - name: Install platform administrator allow-list
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.PLATFORM_ADMIN_DISCORD_IDS != '' }}
+        run: printf '%s' "$PLATFORM_ADMIN_DISCORD_IDS" | npx wrangler secret put PLATFORM_ADMIN_DISCORD_IDS --name gsrp-api
       - name: Install ER:LC server key on API Worker
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.ERLC_SERVER_KEY != '' }}
         run: printf '%s' "$ERLC_SERVER_KEY" | npx wrangler secret put ERLC_SERVER_KEY --name gsrp-api
