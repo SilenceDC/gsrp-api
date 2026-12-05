@@ -16,6 +16,7 @@ const state = {
   agencies: [],
   selectedAgency: "",
   documents: [],
+  applicationQuestions: [],
   activeDocument: null,
   activeTab: "overview",
   doc: null,
@@ -313,30 +314,69 @@ async function addMemberSubmit(event) {
   } catch (error) { notify(error.message, "error"); }
 }
 
+function renderApplicantForm(form) {
+  const questions = Array.isArray(form.questions) ? form.questions : [];
+  state.applicationQuestions = questions;
+  if (!questions.length) return '<div class="empty-state"><strong>Application form is not ready</strong><span>Contact the agency for information.</span></div>';
+  const fields = questions.map((question) => {
+    const required = question.required ? " required" : "";
+    if (question.type === "yes_no") {
+      return '<label class="application-question">' + esc(question.label) + '<select class="field" data-answer="' + esc(question.id) + '"' + required + '><option value="">Select…</option><option value="Yes">Yes</option><option value="No">No</option></select></label>';
+    }
+    if (question.type === "choice") {
+      return '<label class="application-question">' + esc(question.label) + '<select class="field" data-answer="' + esc(question.id) + '"' + required + '><option value="">Select…</option>' +
+        (question.options || []).map((option) => '<option value="' + esc(option) + '">' + esc(option) + "</option>").join("") + "</select></label>";
+    }
+    if (question.type === "long_text") {
+      return '<label class="application-question">' + esc(question.label) + '<textarea class="field" data-answer="' + esc(question.id) + '" rows="3"' + required + '></textarea></label>';
+    }
+    return '<label class="application-question">' + esc(question.label) + '<input class="field" data-answer="' + esc(question.id) + '" maxlength="1000"' + required + '></label>';
+  }).join("");
+  return '<form id="submit-application-form" class="compact-form"><strong>Apply to this agency</strong>' + fields +
+    '<button class="button button-primary">Submit application</button></form>';
+}
+
 async function loadApplications() {
   const agencyId = state.selectedAgency;
   const formEl = $("application-form-status");
   const listEl = $("application-review-list");
+  let form = null;
+  let canManage = false;
   try {
     const formResult = await api("/api/v1/government/agencies/" + encodeURIComponent(agencyId) + "/application-form");
-    if (formResult.form) {
-      const form = formResult.form;
-      const questions = Array.isArray(form.questions) ? form.questions : [];
-      formEl.innerHTML = '<div class="form-status">' + (Number(form.is_open) === 1 ? statusPill("open") : statusPill("closed")) +
-        "<strong>" + esc(form.title) + "</strong><p>" + esc(form.description) + '</p><small>' + questions.length + " configured questions</small></div>" +
-        '<form id="application-config" class="compact-form"><strong>Configure this application form</strong><input class="field" name="title" value="' + esc(form.title) + '" required>' +
-        '<textarea class="field" name="description" rows="2" placeholder="Instructions for applicants">' + esc(form.description) + '</textarea>' +
-        '<textarea class="field" name="questions" rows="5" placeholder="One question per line">' + esc(questions.map(q => q.label).join("\n")) + '</textarea>' +
-        '<label class="toggle"><input type="checkbox" name="isOpen"' + (Number(form.is_open) === 1 ? " checked" : "") + '> Accept applications</label><button class="button button-secondary">Save form</button></form>';
-      $("application-config").addEventListener("submit", saveApplicationForm);
-    } else {
-      formEl.innerHTML = '<div class="empty-state"><strong>No application form is configured</strong><span>A permitted agency official can create one below.</span></div>' +
-        '<form id="application-config" class="compact-form"><input class="field" name="title" value="Agency application" required><textarea class="field" name="description" rows="2" placeholder="Instructions"></textarea><textarea class="field" name="questions" rows="5" placeholder="One question per line"></textarea><label class="toggle"><input type="checkbox" name="isOpen"> Accept applications</label><button class="button button-secondary">Create form</button></form>';
-      $("application-config").addEventListener("submit", saveApplicationForm);
-    }
+    form = formResult.form;
+    canManage = Boolean(formResult.canManage);
   } catch (error) {
     formEl.innerHTML = '<div class="empty-state">' + esc(error.message) + "</div>";
   }
+
+  let formHtml = "";
+  if (canManage) {
+    const questions = Array.isArray(form?.questions) ? form.questions : [];
+    formHtml += '<form id="application-config" class="compact-form"><strong>Configure this application form</strong>' +
+      '<input class="field" name="title" value="' + esc(form?.title || "Agency application") + '" required>' +
+      '<textarea class="field" name="description" rows="2" placeholder="Instructions for applicants">' + esc(form?.description || "") + '</textarea>' +
+      '<textarea class="field" name="questions" rows="5" placeholder="One question per line">' + esc(questions.map((q) => q.label).join("\n")) + '</textarea>' +
+      '<label class="toggle"><input type="checkbox" name="isOpen"' + (Number(form?.is_open) === 1 ? " checked" : "") + '> Accept applications</label>' +
+      '<button class="button button-secondary">Save form</button></form>';
+  }
+
+  if (form && Number(form.is_open) === 1) {
+    formHtml += '<div class="form-status">' + statusPill("open") + "<strong>" + esc(form.title) + "</strong><p>" + esc(form.description) + '</p></div>' +
+      (state.verified ? renderApplicantForm(form) :
+        '<div class="empty-state"><strong>Sign in and verify to apply</strong><span>Application submissions require a verified Roblox account.</span></div>');
+  } else if (!canManage) {
+    formHtml += '<div class="empty-state"><strong>Applications are closed</strong><span>This agency is not currently accepting applications.</span></div>';
+  }
+  if (!canManage && !form && !formHtml) {
+    formHtml = '<div class="empty-state"><strong>No application form is available</strong></div>';
+  }
+  formEl.innerHTML = formHtml;
+
+  const configForm = $("application-config");
+  if (configForm) configForm.addEventListener("submit", saveApplicationForm);
+  const submitForm = $("submit-application-form");
+  if (submitForm) submitForm.addEventListener("submit", submitApplication);
 
   try {
     const applications = await api("/api/v1/government/applications?agencyId=" + encodeURIComponent(agencyId));
@@ -361,8 +401,25 @@ async function loadApplications() {
       } catch (error) { notify(error.message, "error"); }
     }));
   } catch (error) {
-    listEl.innerHTML = '<div class="empty-state">' + esc(error.message) + "</div>";
+    listEl.innerHTML = '<div class="empty-state"><strong>Review access restricted</strong><span>' + esc(error.message) + "</span></div>";
   }
+}
+
+async function submitApplication(event) {
+  event.preventDefault();
+  const answers = {};
+  for (const question of state.applicationQuestions) {
+    const input = event.currentTarget.querySelector('[data-answer="' + question.id + '"]');
+    answers[question.id] = input ? input.value.trim() : "";
+  }
+  try {
+    await api("/api/v1/government/agencies/" + encodeURIComponent(state.selectedAgency) + "/applications", {
+      method: "POST",
+      body: json({ answers })
+    });
+    event.currentTarget.reset();
+    notify("Application submitted to the agency.", "success");
+  } catch (error) { notify(error.message, "error"); }
 }
 
 async function saveApplicationForm(event) {
