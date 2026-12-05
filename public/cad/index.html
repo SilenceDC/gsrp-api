@@ -20,7 +20,21 @@ main{min-width:0}.topbar{height:74px;border-bottom:1px solid var(--line);display
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-bottom:16px}.stat{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:15px 16px;box-shadow:var(--shadow);min-width:0}.stat-top{display:flex;justify-content:space-between;align-items:center;color:#8fa4bd;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}.stat-icon{height:29px;width:29px;border-radius:8px;display:grid;place-items:center;background:#1b3654;color:#78baff}.stat-icon svg{width:15px}.stat-value{font:800 25px Manrope,sans-serif;margin:11px 0 3px;letter-spacing:-.03em}.stat-foot{font-size:10px;color:#8195ad}.stat-foot span{color:#5bd2a6}
 .workspace-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(330px,.9fr);gap:15px;align-items:start}.left-stack,.right-stack{display:grid;gap:15px;min-width:0}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:11px;box-shadow:var(--shadow);min-width:0;overflow:hidden}.panel-head{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px}.panel-title{font:700 12px Manrope,sans-serif;letter-spacing:.01em}.panel-sub{font-size:10px;color:var(--muted);margin-top:4px}.panel-tools{display:flex;align-items:center;gap:7px}
-.map-frame{height:365px;position:relative;background:#101e2b;overflow:hidden}.map-svg{width:100%;height:100%;display:block}.map-overlay{position:absolute;left:15px;top:14px;display:flex;gap:7px}.map-tag{background:#0d1a2bdc;border:1px solid #314961;color:#c5d5e5;padding:6px 9px;border-radius:6px;font-size:9px;font-weight:700;letter-spacing:.08em;backdrop-filter:blur(8px)}.map-legend{position:absolute;right:13px;bottom:13px;background:#0d1a2be8;border:1px solid #314961;padding:9px 11px;border-radius:8px;display:grid;gap:7px;font-size:9px;color:#aebfd0}.legend-row{display:flex;align-items:center;gap:7px}.legend-dot{width:7px;height:7px;border-radius:50%;display:inline-block}.pin{cursor:pointer;transform-box:fill-box;transform-origin:center;transition:transform .15s}.pin:hover{transform:scale(1.13)}.map-disclaimer{padding:8px 14px;border-top:1px solid var(--line);font-size:9px;color:#778da7;display:flex;justify-content:space-between}
+.map-frame{height:365px;position:relative;background:#0d1823;overflow:hidden}
+.map-stage{position:absolute;height:100%;aspect-ratio:1/1;left:50%;top:0;transform:translateX(-50%);background:#152633;overflow:hidden;border-left:1px solid #263d4f;border-right:1px solid #263d4f}
+.official-map-image{width:100%;height:100%;display:block;object-fit:contain;user-select:none;pointer-events:none}
+.map-markers{position:absolute;inset:0}
+.map-call-marker{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:4px;padding:4px 6px;border:1px solid #e6ad58;border-radius:7px;background:#172333eF;color:#ffe1a6;font-size:8px;font-weight:800;box-shadow:0 2px 9px #0009;white-space:nowrap;cursor:pointer}
+.map-call-marker.critical{border-color:#f47777;color:#ffc0c0}.map-call-marker.high{border-color:#f4bd61;color:#ffe0a2}.map-call-marker.low{border-color:#7baeff;color:#c6ddff}
+.map-call-marker:hover{z-index:3;filter:brightness(1.2)}
+.map-marker-dot{width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 0 3px #ffffff18}
+.map-unit-marker{position:absolute;width:8px;height:8px;border-radius:50%;border:1.5px solid #e8f4ff;transform:translate(-50%,-50%);box-shadow:0 1px 5px #0009}
+.map-unit-marker.available{background:#69aef7}.map-unit-marker.enroute{background:#44d0a0}
+.map-stage .map-overlay{left:10px;top:10px}
+.map-stage .map-legend{right:10px;bottom:10px}
+.map-load-error{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:#b8c8d8;font-size:11px;background:#142332}
+@media(max-width:900px){.map-frame{height:320px}}
+@media(max-width:640px){.map-frame{height:260px}}.map-overlay{position:absolute;left:15px;top:14px;display:flex;gap:7px}.map-tag{background:#0d1a2bdc;border:1px solid #314961;color:#c5d5e5;padding:6px 9px;border-radius:6px;font-size:9px;font-weight:700;letter-spacing:.08em;backdrop-filter:blur(8px)}.map-legend{position:absolute;right:13px;bottom:13px;background:#0d1a2be8;border:1px solid #314961;padding:9px 11px;border-radius:8px;display:grid;gap:7px;font-size:9px;color:#aebfd0}.legend-row{display:flex;align-items:center;gap:7px}.legend-dot{width:7px;height:7px;border-radius:50%;display:inline-block}.pin{cursor:pointer;transform-box:fill-box;transform-origin:center;transition:transform .15s}.pin:hover{transform:scale(1.13)}.map-disclaimer{padding:8px 14px;border-top:1px solid var(--line);font-size:9px;color:#778da7;display:flex;justify-content:space-between}
 .call-list{display:grid}.call-item{padding:12px 14px;border-bottom:1px solid #203149;display:grid;grid-template-columns:5px minmax(0,1fr) auto;gap:11px;align-items:center;cursor:pointer;transition:.15s}.call-item:last-child{border-bottom:0}.call-item:hover,.call-item.selected{background:#182a40}.call-accent{height:40px;border-radius:4px;background:var(--amber)}.call-accent.critical{background:var(--red)}.call-accent.low{background:#6ea9ff}.call-main{min-width:0}.call-line{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.call-id{font-size:10px;color:#79b9ff;font-weight:800;letter-spacing:.08em}.call-name{font-size:11px;font-weight:700;color:#e6edf5}.call-location{font-size:10px;color:#8da2ba;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.call-meta{text-align:right;font-size:9px;color:#8398b0;white-space:nowrap}.pill{display:inline-flex;align-items:center;gap:5px;border-radius:20px;padding:4px 7px;font-size:8px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;border:1px solid transparent}.pill.open{background:#392e1b;color:#f5c979;border-color:#594526}.pill.active{background:#183c34;color:#75dfba;border-color:#285c4d}.pill.priority{background:#40252b;color:#ff9e9e;border-color:#713b43}.pill.closed{background:#263548;color:#a8b7c9;border-color:#3a4b60}.pill.blue{background:#1b3653;color:#92c7ff;border-color:#315b80}
 .detail-body{padding:15px}.detail-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.detail-id{font-size:11px;font-weight:800;color:#80bdff;letter-spacing:.1em}.detail-title{font:700 16px Manrope,sans-serif;margin:12px 0 4px}.detail-address{font-size:11px;color:#9eb0c4}.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}.detail-field{padding:9px;background:#15243a;border:1px solid #263a53;border-radius:7px}.detail-field label{display:block;color:#8097b2;font-size:8px;text-transform:uppercase;letter-spacing:.12em;margin-bottom:5px}.detail-field strong{font-size:11px}.detail-description{font-size:10px;line-height:1.55;color:#9fb0c4;border-top:1px solid var(--line);padding-top:12px}.assigned{margin-top:13px}.assigned-head{display:flex;justify-content:space-between;font-size:9px;color:#91a5bd;margin-bottom:8px}.assigned-unit{display:flex;justify-content:space-between;align-items:center;padding:9px 10px;background:#15243a;border-radius:7px;margin-bottom:6px;font-size:10px}.assigned-unit strong{color:#e6f1fc}.assigned-unit span{color:#81d9b4;font-size:9px}
 .table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th{text-align:left;color:#7187a1;font-size:8px;letter-spacing:.13em;text-transform:uppercase;font-weight:800;padding:11px 14px;background:#121f30;border-bottom:1px solid var(--line)}td{font-size:10px;color:#c3d0df;padding:11px 14px;border-bottom:1px solid #203149}tbody tr:last-child td{border-bottom:0}tbody tr:hover{background:#16273b}.unit-id{font-weight:800;color:#e6f2ff}.unit-agency{font-size:9px;color:#8095ad;margin-top:3px}.status-select{border:1px solid #344c65;background:#17283d;color:#bcd0e3;padding:5px 7px;border-radius:6px;font-size:9px}.status-dot{width:6px;height:6px;border-radius:50%;display:inline-block;margin-right:5px}.available{background:#4dd5a3}.enroute{background:#f2bf63}.busy{background:#f27b7b}.offline{background:#7890ab}
@@ -89,7 +103,7 @@ main{min-width:0}.topbar{height:74px;border-bottom:1px solid var(--line);display
    <div class="workspace-grid">
     <div class="left-stack">
      <section class="panel">
-      <div class="panel-head"><div><div class="panel-title">Statewide operations map</div><div class="panel-sub">Metro Atlanta region • unit and incident overview</div></div><div class="panel-tools"><span class="pill blue">SIMULATED MAP</span><button class="btn small" data-goto="map">Expand map ↗</button></div></div>
+      <div class="panel-head"><div><div class="panel-title">Statewide operations map</div><div class="panel-sub">Official ER:LC map image • sample incident and unit markers</div></div><div class="panel-tools"><span class="pill blue">OFFICIAL ER:LC MAP</span><button class="btn small" data-goto="map">Expand map ↗</button></div></div>
       <div class="map-frame" id="map-preview"></div>
       <div class="map-disclaimer"><span>Illustrative map layout • positions are simulated</span><span>Map data: demo records</span></div>
      </section>
@@ -111,7 +125,7 @@ main{min-width:0}.topbar{height:74px;border-bottom:1px solid var(--line);display
    </div>
   </section>
   <section class="section-view" id="view-map">
-   <section class="panel"><div class="panel-head"><div><div class="panel-title">Live operations map</div><div class="panel-sub">Select a marker to inspect an incident. This is a sample map, not a live geographic feed.</div></div><span class="pill blue">DEMO MAP</span></div><div class="map-frame" id="map-full" style="height:min(68vh,650px)"></div><div class="map-disclaimer"><span>Metro Atlanta illustrative layout</span><span>All coordinates and units are fictional demo data</span></div></section>
+   <section class="panel"><div class="panel-head"><div><div class="panel-title">Live operations map</div><div class="panel-sub">Official ER:LC image feed. Demo incidents are illustrative; real player positions need your server connection.</div></div><select class="filter-select" id="map-image-select" aria-label="Official ER:LC map image"><option>Loading official maps…</option></select></div><div class="map-frame" id="map-full" style="height:min(68vh,650px)"></div><div class="map-disclaimer"><span>Official ER:LC map image • sample markers only</span><span>Live player locations will appear after the ER:LC server is connected</span></div></section>
    <div class="two-col wide-panel"><section class="panel"><div class="panel-head"><div class="panel-title">Map key</div></div><div class="detail-body" style="display:grid;gap:12px;font-size:11px;color:#a9bbce"><span>🔴 Critical / priority incident</span><span>🟠 Standard open incident</span><span>🔵 Available field unit</span><span>🟢 Assigned / responding unit</span></div></section><section class="panel"><div class="panel-head"><div class="panel-title">Map controls</div></div><div class="detail-body" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small" id="center-map">Center map</button><button class="btn small" data-goto="calls">Open dispatch queue</button></div></section></div>
   </section>
   <section class="section-view" id="view-calls">
@@ -185,7 +199,7 @@ const agencies=[
 ["Transportation","DOT","Road operations, traffic support and hazards","2 units","Public works"]
 ];
 const viewInfo={overview:["Overview","Operations overview","A unified view of calls, field units and agency activity."],map:["Live Map","Live operations map","Monitor incident locations and field unit activity."],calls:["Dispatch Calls","Dispatch calls","Create incidents, coordinate response and track outcomes."],units:["Units","Unit management","View the roster and update field unit availability."],personnel:["Personnel","Personnel roster","Browse sample members and their agency assignments."],agencies:["Agencies","Agency directory","A central platform designed to support separate agency teams."],activity:["Activity Log","System activity","A session history of actions taken in this demonstration."]};
-let selected=calls[0].id, currentView="overview", activity=[{title:"CAD demo session started",detail:"Sample environment loaded in this browser.",time:"12:00"},{title:"Unit GSP-214 assigned",detail:"Assigned to incident INC-26041.",time:"12:42"},{title:"EMS-08 marked en route",detail:"Responding to multi-vehicle collision.",time:"12:43"}];
+// Legacy tiled-map note: the previous z0 tile renderer used a 128px-per-world-pixel scale.\n// Do not apply that legacy tile scale to ER:LC official 5355px map images.\nlet officialMapUrls=[], selectedOfficialMap="";\nlet selected=calls[0].id, currentView="overview", activity=[{title:"CAD demo session started",detail:"Sample environment loaded in this browser.",time:"12:00"},{title:"Unit GSP-214 assigned",detail:"Assigned to incident INC-26041.",time:"12:42"},{title:"EMS-08 marked en route",detail:"Responding to multi-vehicle collision.",time:"12:43"}];
 const $=id=>document.getElementById(id);
 function esc(v){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function statusLabel(s){return {available:"Available",enroute:"En route",busy:"Busy",offline:"Offline"}[s]||s;}
@@ -195,8 +209,26 @@ function addActivity(title,detail){const d=new Date();activity.unshift({title,de
 function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2600);}
 function activeCalls(){return calls.filter(c=>c.status!=="closed");}
 function renderStats(){$("stat-open").textContent=String(activeCalls().length).padStart(2,"0");$("stat-units").textContent=String(units.filter(u=>u.status!=="offline").length).padStart(2,"0");$("nav-call-count").textContent=String(activeCalls().length).padStart(2,"0");$("queue-count").textContent=String(activeCalls().length).padStart(2,"0");}
-function mapSvg(){let marks=calls.filter(c=>c.status!=="closed").map(c=>iconPin(c.x/100*900,c.y/100*440,c.priority==="critical"?"#f47777":c.priority==="high"?"#f4bd61":"#e6ad58",c.id.slice(-2),c.id)).join("");let unitMarks=units.filter(u=>u.status!=="offline"&&u.status!=="busy").map((u,i)=>{let x=100+(i*73)%700,y=105+(i*47)%270;return '<g class="pin" transform="translate('+x+' '+y+')"><circle r="5.5" fill="'+(u.status==="enroute"?"#44d0a0":"#69aef7")+'" stroke="#dceeff" stroke-width="1.3"/><circle r="2" fill="#102033"/></g>';}).join("");return '<svg class="map-svg" viewBox="0 0 900 440" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Illustrative map of the Atlanta region"><defs><pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M30 0H0V30" fill="none" stroke="#1b3043" stroke-width=".7"/></pattern><linearGradient id="land" x2="0" y2="1"><stop stop-color="#172b3b"/><stop offset="1" stop-color="#122333"/></linearGradient></defs><rect width="900" height="440" fill="url(#land)"/><rect width="900" height="440" fill="url(#grid)" opacity=".8"/><path d="M-20 312 C120 280 150 333 250 286 S430 292 530 240 720 228 940 145" fill="none" stroke="#20455a" stroke-width="28" opacity=".8"/><path d="M-20 312 C120 280 150 333 250 286 S430 292 530 240 720 228 940 145" fill="none" stroke="#31718a" stroke-width="2" opacity=".75"/><g fill="none" stroke="#344b5c" stroke-width="11" opacity=".9"><path d="M-40 95 945 355M60 -20 470 470M250 -20 670 470M500 -20 850 470M-20 210 940 30M-20 400 940 210"/></g><g fill="none" stroke="#73899a" stroke-width="1.5" opacity=".55"><path d="M-40 95 945 355M60 -20 470 470M250 -20 670 470M500 -20 850 470M-20 210 940 30M-20 400 940 210"/></g><g fill="#20394c" stroke="#29465b" stroke-width="1"><path d="M80 80h130v68H80zM285 50h155v75H285zM610 75h165v70H610zM105 350h160v50H105zM620 330h190v65H620z"/></g><g fill="#b8cad9" font-size="13" font-weight="700" opacity=".85"><text x="105" y="174">MARIETTA</text><text x="385" y="182" font-size="17">MIDTOWN</text><text x="565" y="300" font-size="16">DOWNTOWN</text><text x="715" y="100">BUCKHEAD</text><text x="730" y="378">DECATUR</text><text x="110" y="392">WEST ATLANTA</text></g><g fill="#7992a8" font-size="9"><text x="280" y="232">I-75 / I-85</text><text x="500" y="116">PEACHTREE ST</text><text x="520" y="350">I-20</text><text x="150" y="245">I-285</text></g>'+unitMarks+marks+'</svg>';}
-function bindMap(root){root.innerHTML=mapSvg();root.querySelectorAll("[data-pin]").forEach(el=>el.addEventListener("click",()=>{const id=el.getAttribute("data-pin");selectCall(id);if(currentView==="map")toast("Selected incident "+id);}));}
+function mapSvg(){
+ const callMarkers=calls.filter(c=>c.status!=="closed").map(c=>{
+  const priority=c.priority==="critical"?"critical":c.priority==="high"?"high":c.priority==="low"?"low":"";
+  return '<button type="button" class="map-call-marker '+priority+'" data-pin="'+c.id+'" title="'+esc(c.title)+' • '+esc(c.location)+'" aria-label="Open '+esc(c.id)+'" style="left:'+c.x+'%;top:'+c.y+'%"><span class="map-marker-dot"></span>'+c.id.slice(-2)+'</button>';
+ }).join("");
+ const unitMarkers=units.filter(u=>u.status!=="offline"&&u.status!=="busy").map((u,i)=>{
+  const x=12+((i*19+13)%76), y=13+((i*31+17)%74);
+  return '<span class="map-unit-marker '+(u.status==="enroute"?"enroute":"available")+'" title="'+esc(u.id)+' • '+statusLabel(u.status)+'" style="left:'+x+'%;top:'+y+'%"></span>';
+ }).join("");
+ return '<div class="map-stage"><img class="official-map-image" data-official-map alt="Official ER:LC map image" loading="eager"><div class="map-markers">'+unitMarkers+callMarkers+'</div><div class="map-overlay"><span class="map-tag">OFFICIAL ER:LC MAP</span><span class="map-tag">SAMPLE MARKERS</span></div><div class="map-legend"><div class="legend-row"><i class="legend-dot" style="background:#f47777"></i>Priority call</div><div class="legend-row"><i class="legend-dot" style="background:#f4bd61"></i>Open call</div><div class="legend-row"><i class="legend-dot" style="background:#69aef7"></i>Available unit</div><div class="legend-row"><i class="legend-dot" style="background:#44d0a0"></i>En route unit</div></div></div>';
+}
+function bindMap(root){
+ root.innerHTML=mapSvg();
+ root.querySelectorAll("[data-pin]").forEach(el=>el.addEventListener("click",()=>{
+  const id=el.getAttribute("data-pin");
+  selectCall(id);
+  if(currentView==="map")toast("Selected incident "+id);
+ }));
+ applyOfficialMap(root);
+}
 function renderCallItems(target,arr){target.innerHTML=arr.length?arr.map(c=>'<div class="call-item '+(selected===c.id?"selected":"")+'" data-call="'+c.id+'"><div class="call-accent '+(c.priority==="critical"?"critical":c.priority==="low"?"low":"")+'"></div><div class="call-main"><div class="call-line"><span class="call-id">'+c.id+'</span><span class="call-name">'+esc(c.title)+'</span>'+(c.priority==="critical"?'<span class="pill priority">Priority</span>':'')+'</div><div class="call-location">'+esc(c.location)+'</div></div><div class="call-meta"><div>'+c.time+'</div><div style="margin-top:6px"><span class="pill '+(c.status==="active"?"active":c.status==="closed"?"closed":"open")+'">'+c.status+'</span></div></div></div>').join(""):'<div class="empty">No calls match this filter.</div>';target.querySelectorAll("[data-call]").forEach(el=>el.addEventListener("click",()=>selectCall(el.dataset.call)));}
 function detailHTML(c){if(!c)return '<div class="empty">Select an incident to see its details.</div>';let assigned=c.units.map(id=>'<div class="assigned-unit"><strong>'+id+'</strong><span>Assigned</span></div>').join("");return '<div class="detail-top"><span class="detail-id">'+c.id+'</span><span class="pill '+(c.status==="active"?"active":c.status==="closed"?"closed":"open")+'">'+c.status+'</span></div><div class="detail-title">'+esc(c.title)+'</div><div class="detail-address">⌖ '+esc(c.location)+'</div><div class="detail-grid"><div class="detail-field"><label>Incident type</label><strong>'+esc(c.type)+'</strong></div><div class="detail-field"><label>Priority</label><strong>'+esc(c.priority.toUpperCase())+'</strong></div><div class="detail-field"><label>Lead agency</label><strong>'+esc(c.agency)+'</strong></div><div class="detail-field"><label>Reported</label><strong>'+c.time+'</strong></div></div><div class="detail-description">'+esc(c.notes||"No additional notes.")+'</div><div class="assigned"><div class="assigned-head"><strong>ASSIGNED UNITS</strong><span>'+c.units.length+' assigned</span></div>'+(assigned||'<div style="font-size:10px;color:#8298b0;padding:5px 0 10px">No units assigned yet.</div>')+'</div><div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:13px">'+(c.status!=="closed"?'<button class="btn primary small" id="assign-unit">Dispatch available unit</button><button class="btn small" id="close-call">Close incident</button>':'<button class="btn small" id="reopen-call">Reopen incident</button>')+'</div>';}
 function bindDetail(el){const c=findCall(selected);el.innerHTML=detailHTML(c);if(!c)return;const assign=el.querySelector("#assign-unit");if(assign)assign.addEventListener("click",()=>assignUnit(c.id));const close=el.querySelector("#close-call");if(close)close.addEventListener("click",()=>closeCall(c.id));const reopen=el.querySelector("#reopen-call");if(reopen)reopen.addEventListener("click",()=>reopenCall(c.id));}
@@ -208,6 +240,53 @@ function renderCalls(){const q=$("global-search").value.toLowerCase();const filt
 function renderPersonnel(){$("person-grid").innerHTML=personnel.map(p=>'<div class="person"><div class="avatar">'+p[3]+'</div><div><strong>'+p[0]+'</strong><small>'+p[1]+' • '+p[2]+'</small></div></div>').join("");}
 function renderAgencies(){$("agency-grid").innerHTML=agencies.map((a,i)=>'<div class="agency-card"><div class="agency-icon">'+["⌁","⌖","✚","＋","⇄"][i]+'</div><h3>'+a[0]+'</h3><span class="pill blue">'+a[1]+'</span><p>'+a[2]+'</p><div class="agency-foot"><span>'+a[3]+'</span><span>'+a[4]+'</span></div></div>').join("");}
 function renderActivity(){$("activity-list").innerHTML=activity.map(a=>'<div class="activity"><span class="activity-mark"></span><div><strong>'+esc(a.title)+'</strong><p>'+esc(a.detail)+'</p></div><time>'+a.time+'</time></div>').join("");}
+function mapImageLabel(url){
+ const filename=new URL(url).pathname.split("/").pop()||"official map";
+ const clean=filename.replace(/\\.png$/i,"").replace(/_blank$/i,"").replace(/_postals$/i,"");
+ const season=clean.charAt(0).toUpperCase()+clean.slice(1);
+ return season+" • "+(/_postals\\.png$/i.test(filename)?"Postals":"Blank");
+}
+function normalizeMapUrl(value){
+ if(typeof value!=="string"||!value.trim())return null;
+ try{
+  const url=new URL(value.startsWith("http")?value:"https://api.erlc.gg/maps/"+value);
+  if(url.protocol!=="https:"||url.hostname!=="api.erlc.gg"||!url.pathname.startsWith("/maps/"))return null;
+  return url.href;
+ }catch{return null;}
+}
+function applyOfficialMap(root=document){
+ if(!selectedOfficialMap)return;
+ root.querySelectorAll("[data-official-map]").forEach(img=>{
+  img.src=selectedOfficialMap;
+  img.alt="Official ER:LC map image — "+mapImageLabel(selectedOfficialMap);
+  img.onerror=()=>{const stage=img.closest(".map-stage");if(stage&&!stage.querySelector(".map-load-error")){const note=document.createElement("div");note.className="map-load-error";note.textContent="The official map image could not be loaded. The map list will retry automatically.";stage.appendChild(note);}};
+  img.onload=()=>{const note=img.closest(".map-stage")?.querySelector(".map-load-error");if(note)note.remove();};
+ });
+}
+async function loadOfficialMaps(){
+ const select=$("map-image-select");
+ try{
+  const response=await fetch("/api/v1/map-images",{headers:{accept:"application/json"}});
+  const payload=await response.json();
+  if(!response.ok||!Array.isArray(payload.maps))throw new Error(payload.error||"Official map list unavailable");
+  officialMapUrls=[...new Set(payload.maps.map(normalizeMapUrl).filter(Boolean))];
+  if(officialMapUrls.length===0)throw new Error("No official map images were listed");
+  const preferred=officialMapUrls.find(url=>/fall_blank\\.png$/i.test(url))||officialMapUrls.find(url=>/_blank\\.png$/i.test(url))||officialMapUrls[0];
+  selectedOfficialMap=preferred;
+  if(select){
+   select.innerHTML=officialMapUrls.map(url=>'<option value="'+esc(url)+'">'+esc(mapImageLabel(url))+'</option>').join("");
+   select.value=preferred;
+  }
+  applyOfficialMap();
+ }catch(error){
+  const fallback="https://api.erlc.gg/maps/fall_blank.png";
+  selectedOfficialMap=fallback;
+  officialMapUrls=[fallback];
+  if(select)select.innerHTML='<option value="'+fallback+'">Official ER:LC map</option>';
+  applyOfficialMap();
+  toast("Using the official ER:LC map fallback image.");
+ }
+}
 function renderAll(){renderStats();bindMap($("map-preview"));bindMap($("map-full"));renderUnits();renderCalls();renderPersonnel();renderAgencies();renderActivity();}
 function setView(v){currentView=v;document.querySelectorAll(".section-view").forEach(s=>s.classList.toggle("active",s.id==="view-"+v));document.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("active",b.dataset.view===v));$("crumb-current").textContent=viewInfo[v][0];$("page-title").textContent=viewInfo[v][1];$("page-description").textContent=viewInfo[v][2];$("export-btn").style.display=(v==="calls"||v==="units"||v==="overview")?"inline-flex":"none";window.scrollTo({top:0,behavior:"smooth"});}
 function assignUnit(callId){const c=findCall(callId);if(!c)return;const u=units.find(x=>x.status==="available"&&x.agency===c.agency)||units.find(x=>x.status==="available");if(!u){toast("No available demo units.");return;}u.status="enroute";u.incident=callId;if(!c.units.includes(u.id))c.units.push(u.id);c.status="active";addActivity(u.id+" dispatched", "Assigned to "+callId+" at "+c.location+".");renderAll();toast(u.id+" dispatched to "+callId+".");}
@@ -219,8 +298,8 @@ function newCall(e){e.preventDefault();const type=$("form-type").value,location=
 function exportData(){let rows=[["Incident","Type","Location","Priority","Status","Agency","Reported","Assigned units"]].concat(calls.map(c=>[c.id,c.type,c.location,c.priority,c.status,c.agency,c.time,c.units.join(" ")]));let csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n");let blob=new Blob([csv],{type:"text/csv"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="gsrp-demo-calls.csv";a.click();URL.revokeObjectURL(url);toast("Demo call list exported.");}
 document.addEventListener("click",e=>{const b=e.target.closest("[data-view]");if(b)setView(b.dataset.view);});
 document.querySelectorAll("[data-goto]").forEach(b=>b.addEventListener("click",()=>setView(b.dataset.goto)));
-$("new-call-btn").addEventListener("click",openModal);$("new-call-btn-2").addEventListener("click",openModal);$("close-modal").addEventListener("click",closeModal);$("cancel-modal").addEventListener("click",closeModal);$("modal").addEventListener("click",e=>{if(e.target===$("modal"))closeModal();});$("call-form").addEventListener("submit",newCall);$("export-btn").addEventListener("click",exportData);$("call-filter").addEventListener("change",renderCalls);$("global-search").addEventListener("input",()=>{renderUnits();renderCalls();});$("center-map").addEventListener("click",()=>{bindMap($("map-full"));toast("Map centered on the demo service area.");});
-renderAll();setView("overview");
+$("new-call-btn").addEventListener("click",openModal);$("new-call-btn-2").addEventListener("click",openModal);$("close-modal").addEventListener("click",closeModal);$("cancel-modal").addEventListener("click",closeModal);$("modal").addEventListener("click",e=>{if(e.target===$("modal"))closeModal();});$("call-form").addEventListener("submit",newCall);$("export-btn").addEventListener("click",exportData);$("call-filter").addEventListener("change",renderCalls);$("global-search").addEventListener("input",()=>{renderUnits();renderCalls();});$("center-map").addEventListener("click",()=>{bindMap($("map-full"));toast("Map view centered.");});\n$("map-image-select").addEventListener("change",e=>{selectedOfficialMap=e.target.value;applyOfficialMap();toast("Map image changed to "+mapImageLabel(selectedOfficialMap)+".");});
+renderAll();setView("overview");loadOfficialMaps();
 })();
 </script>
 </body></html>
