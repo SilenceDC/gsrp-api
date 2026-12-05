@@ -384,12 +384,25 @@ async function submitApplication(request: Request, db: Db, discordId: string, ag
     args: [agencyId]
   });
   if (!formResult.rows.length || Number(formResult.rows[0].is_open) !== 1) return response({ ok: false, error: "Applications are currently closed for this agency." }, 409);
-  const questions = JSON.parse(String(formResult.rows[0].questions_json)) as Array<{ id: string; label: string; required: boolean }>;
-  const answers = asObject(body.answers);
+  const questions = JSON.parse(String(formResult.rows[0].questions_json)) as Array<{
+    id: string; label: string; required: boolean; type?: string; options?: string[];
+  }>;
+  const submittedAnswers = asObject(body.answers);
+  const answers: Record<string, string> = {};
   for (const question of questions) {
-    if (question.required && !String(answers[question.id] ?? "").trim()) {
+    const raw = submittedAnswers[question.id];
+    const value = typeof raw === "string" ? raw.trim() : "";
+    if (question.required && !value) {
       return response({ ok: false, error: `Please answer: ${question.label}` }, 400);
     }
+    if (value.length > 2000) return response({ ok: false, error: `Your answer to "${question.label}" is too long.` }, 400);
+    if (question.type === "choice" && value && !(question.options ?? []).includes(value)) {
+      return response({ ok: false, error: `Choose a valid option for "${question.label}".` }, 400);
+    }
+    if (question.type === "yes_no" && value && !["Yes", "No"].includes(value)) {
+      return response({ ok: false, error: `Choose Yes or No for "${question.label}".` }, 400);
+    }
+    answers[question.id] = value;
   }
   if (JSON.stringify(answers).length > 16000) return response({ ok: false, error: "Application answers are too large." }, 413);
   const existingApplication = await db.execute({
