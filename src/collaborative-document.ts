@@ -37,7 +37,7 @@ export class CollaborativeDocument extends DurableObject<CollaborationEnv> {
         "SELECT state FROM document_snapshot WHERE id = 1"
       ).toArray()[0];
       if (snapshot?.state) Y.applyUpdate(this.document, new Uint8Array(snapshot.state));
-      const updates = this.ctx.storage.sql.exec<{ update: ArrayBuffer }>(
+      const updates = this.ctx.storage.sql.exec<{ update_blob: ArrayBuffer }>(
         "SELECT update_blob FROM document_updates ORDER BY sequence ASC"
       ).toArray();
       for (const row of updates) Y.applyUpdate(this.document, new Uint8Array(row.update_blob));
