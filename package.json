@@ -6,7 +6,8 @@
   "scripts": {
     "typecheck": "wrangler types && tsc --noEmit",
     "build:government": "esbuild src/government-client.js --bundle --format=esm --minify --target=es2022 --outfile=public/government/app.js",
-    "build": "npm run build:government"
+    "build": "npm run build:government",
+    "migrate": "node scripts/migrate.mjs"
   },
   "dependencies": {
     "@libsql/client": "^0.15.15",
