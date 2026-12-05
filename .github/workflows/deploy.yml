@@ -49,6 +49,7 @@ jobs:
       TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
       DISCORD_PUBLIC_KEY: ${{ secrets.DISCORD_PUBLIC_KEY }}
       DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+      ERLC_SERVER_KEY: ${{ secrets.ERLC_SERVER_KEY }}
       DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
       DISCORD_CLIENT_SECRET: ${{ secrets.DISCORD_CLIENT_SECRET }}
       SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
@@ -128,6 +129,10 @@ jobs:
       - name: Install Discord bot token
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.DISCORD_BOT_TOKEN != '' }}
         run: printf '%s' "$DISCORD_BOT_TOKEN" | npx wrangler secret put DISCORD_BOT_TOKEN --name gsrp-discord-bot
+      - name: Install ER:LC server key on Discord Bot Worker
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.ERLC_SERVER_KEY != '' }}
+        run: printf '%s' "$ERLC_SERVER_KEY" | npx wrangler secret put ERLC_SERVER_KEY --name gsrp-discord-bot
+
       - name: Deploy Discord interactions Worker
         # Endpoint verification only needs the application's public key.
         # The bot token is required later for REST actions such as role assignment.
