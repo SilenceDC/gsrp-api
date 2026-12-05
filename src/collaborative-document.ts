@@ -12,7 +12,7 @@ import {
 
 export interface CollaborationEnv {}
 
-type ConnectionAttachment = { userId: string; documentId: string };
+type ConnectionAttachment = { userId: string; documentId: string; awarenessClientIds: number[] };
 
 const MAX_UPDATE_BYTES = 256 * 1024;
 const SNAPSHOT_INTERVAL = 100;
@@ -22,7 +22,6 @@ export class CollaborativeDocument extends DurableObject<CollaborationEnv> {
   private awareness: Awareness;
   private updateCount = 0;
   private restoring = true;
-  private socketClients = new Map<WebSocket, Set<number>>();
 
   constructor(ctx: DurableObjectState, env: CollaborationEnv) {
     super(ctx, env);
@@ -80,6 +79,7 @@ export class CollaborativeDocument extends DurableObject<CollaborationEnv> {
       syncProtocol.writeUpdate(encoder, update);
       const message = encoding.toUint8Array(encoder);
       for (const socket of this.ctx.getWebSockets()) {
+        if (origin === socket) continue;
         try { socket.send(message); } catch { /* A disconnected peer will reconnect and resync. */ }
       }
     });
@@ -107,8 +107,7 @@ export class CollaborativeDocument extends DurableObject<CollaborationEnv> {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ userId, documentId } satisfies ConnectionAttachment);
-    this.socketClients.set(server, new Set());
+    server.serializeAttachment({ userId, documentId, awarenessClientIds: [] } satisfies ConnectionAttachment);
 
     const encoder = encoding.createEncoder();
     encoding.writeVarUint(encoder, 0);
@@ -118,6 +117,14 @@ export class CollaborativeDocument extends DurableObject<CollaborationEnv> {
     encoding.writeVarUint(handshake, 0);
     syncProtocol.writeSyncStep1(handshake, this.document);
     server.send(encoding.toUint8Array(handshake));
+    const knownAwarenessClients = [...this.awareness.getStates().keys()]
+      .filter((clientId) => clientId !== this.document.clientID);
+    if (knownAwarenessClients.length) {
+      const awarenessEncoder = encoding.createEncoder();
+      encoding.writeVarUint(awarenessEncoder, 1);
+      encoding.writeVarUint8Array(awarenessEncoder, encodeAwarenessUpdate(this.awareness, knownAwarenessClients));
+      server.send(encoding.toUint8Array(awarenessEncoder));
+    }
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -153,13 +160,14 @@ export class CollaborativeDocument extends DurableObject<CollaborationEnv> {
         const update = decoding.readVarUint8Array(decoder);
         const updateDecoder = decoding.createDecoder(update);
         const count = decoding.readVarUint(updateDecoder);
-        const clientIds = this.socketClients.get(socket) ?? new Set<number>();
+        const attachment = socket.deserializeAttachment() as ConnectionAttachment | null;
+        const clientIds = new Set<number>(attachment?.awarenessClientIds ?? []);
         for (let index = 0; index < count; index += 1) {
           clientIds.add(decoding.readVarUint(updateDecoder));
           decoding.readVarUint(updateDecoder);
           decoding.readVarString(updateDecoder);
         }
-        this.socketClients.set(socket, clientIds);
+        if (attachment) socket.serializeAttachment({ ...attachment, awarenessClientIds: [...clientIds] } satisfies ConnectionAttachment);
         applyAwarenessUpdate(this.awareness, update, socket);
         return;
       }
@@ -170,9 +178,9 @@ export class CollaborativeDocument extends DurableObject<CollaborationEnv> {
   }
 
   async webSocketClose(socket: WebSocket, code: number, reason: string): Promise<void> {
-    const clientIds = this.socketClients.get(socket);
-    if (clientIds?.size) removeAwarenessStates(this.awareness, [...clientIds], socket);
-    this.socketClients.delete(socket);
+    const attachment = socket.deserializeAttachment() as ConnectionAttachment | null;
+    const clientIds = attachment?.awarenessClientIds ?? [];
+    if (clientIds.length) removeAwarenessStates(this.awareness, clientIds, socket);
     try {
       if (code >= 1000 && code < 5000 && code !== 1005 && code !== 1006 && code !== 1015) socket.close(code, reason);
       else socket.close();
