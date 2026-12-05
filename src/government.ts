@@ -447,10 +447,15 @@ async function listApplications(request: Request, db: Db, env: GovernmentEnv, di
 async function reviewApplication(request: Request, db: Db, env: GovernmentEnv, discordId: string, applicationId: string): Promise<Response> {
   const body = await readJson(request);
   if (!body) return response({ ok: false, error: "Invalid application review." }, 400);
-  const lookup = await db.execute({ sql: "SELECT agency_id FROM agency_applications WHERE id = ?", args: [applicationId] });
+  const lookup = await db.execute({
+    sql: "SELECT agency_id, applicant_discord_id, application_status FROM agency_applications WHERE id = ?",
+    args: [applicationId]
+  });
   if (!lookup.rows.length) return response({ ok: false, error: "Application not found." }, 404);
   const agencyId = String(lookup.rows[0].agency_id);
+  if (String(lookup.rows[0].applicant_discord_id) === discordId) return response({ ok: false, error: "Applicants cannot review their own applications." }, 403);
   if (!(await ensureAgencyAccess(db, env, discordId, agencyId, "applications.review"))) return response({ ok: false, error: "You do not have permission to review this application." }, 403);
+  if (!["submitted", "under_review"].includes(String(lookup.rows[0].application_status))) return response({ ok: false, error: "This application has already received a final decision." }, 409);
   const status = String(body.status ?? "");
   if (!["under_review", "accepted", "rejected"].includes(status)) return response({ ok: false, error: "Invalid application status." }, 400);
   const note = String(body.note ?? "").trim().slice(0, 2000);
