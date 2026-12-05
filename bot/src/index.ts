@@ -124,10 +124,9 @@ async function verifyRobloxOwnership(env: Env, sessionId: string, discordId: str
   if (!profileResponse.ok) throw new Error("Could not read the public Roblox profile. Try again.");
   const profile = await profileResponse.json() as { description?: string; name?: string; id?: number };
   const description = (profile.description ?? "").toUpperCase();
-  const codeMatches = await env.VERIFY_SESSIONS.get(`verify-code:${sessionId}`);
-  // The verification code itself is never persisted. Compare the profile text against
-  // a digest supplied in a separate short-lived verifier record.
-  if (!codeMatches || await sha256(description).then((h) => h !== codeMatches)) {
+  const expectedCode = await env.VERIFY_SESSIONS.get(`verify-code:${sessionId}`);
+  // The code exists only in KV for this ten-minute verification window.
+  if (!expectedCode || !description.includes(expectedCode.toUpperCase())) {
     throw new Error("The code was not found in your Roblox profile description yet.");
   }
 
