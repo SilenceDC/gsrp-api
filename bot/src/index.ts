@@ -146,7 +146,17 @@ async function verifyRobloxOwnership(env: Env, sessionId: string, discordId: str
   const profileResponse = await fetch(`https://users.roblox.com/v1/users/${account.id}`, {
     headers: { accept: "application/json" }
   });
-  if (!profileResponse.ok) throw new Error("Could not read the public Roblox profile. Try again.");
+  if (!profileResponse.ok) {
+    const status = profileResponse.status;
+    const body = (await profileResponse.text()).replace(/\\s+/g, " ").slice(0, 180);
+    if (status === 429) {
+      throw new Error("Roblox is rate-limiting profile checks (HTTP 429). Wait 30–60 seconds, then try again.");
+    }
+    if (status >= 500) {
+      throw new Error(`Roblox profile service is temporarily unavailable (HTTP ${status}). Try again shortly.`);
+    }
+    throw new Error(`Roblox rejected the public profile lookup (HTTP ${status})${body ? `: ${body}` : ""}. Make sure the profile is public, then try again.`);
+  }
   const profile = await profileResponse.json() as { description?: string; name?: string; id?: number };
   const description = (profile.description ?? "").toUpperCase();
   const expectedCode = await env.VERIFY_SESSIONS.get(`verify-code:${sessionId}`);
