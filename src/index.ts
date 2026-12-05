@@ -382,7 +382,7 @@ async function openCadDatabase(request: Request, env: Env): Promise<
       db.close();
       return { ok: false, response: json({ ok: false, error: "Verify your Roblox account before accessing shared CAD incidents." }, 403) };
     }
-    const schemaReady = await env.VERIFY_SESSIONS.get("cad-incidents-schema-v1");
+    const schemaReady = await env.VERIFY_SESSIONS.get("cad-incidents-location-v2");
     if (!schemaReady) {
       await db.execute(`CREATE TABLE IF NOT EXISTS cad_incidents (
         id TEXT PRIMARY KEY,
@@ -393,13 +393,22 @@ async function openCadDatabase(request: Request, env: Env): Promise<
         details TEXT NOT NULL DEFAULT '',
         map_x REAL NOT NULL,
         map_y REAL NOT NULL,
+        postal_code TEXT,
+        street_name TEXT,
+        coordinate_x REAL,
+        coordinate_z REAL,
         status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
         created_by TEXT NOT NULL,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )`);
+      const columns = await db.execute("PRAGMA table_info(cad_incidents)");
+      const names = new Set(columns.rows.map(row => String(row.name)));
+      for (const [name, type] of [["postal_code", "TEXT"], ["street_name", "TEXT"], ["coordinate_x", "REAL"], ["coordinate_z", "REAL"]] as const) {
+        if (!names.has(name)) await db.execute(`ALTER TABLE cad_incidents ADD COLUMN ${name} ${type}`);
+      }
       await db.execute("CREATE INDEX IF NOT EXISTS idx_cad_incidents_status_created ON cad_incidents(status, created_at DESC)");
-      await env.VERIFY_SESSIONS.put("cad-incidents-schema-v1", "ready");
+      await env.VERIFY_SESSIONS.put("cad-incidents-location-v2", "ready");
     }
     return { ok: true, discordId, db };
   } catch (error) {
@@ -418,6 +427,10 @@ function incidentFromRow(row: Record<string, unknown>) {
     details: String(row.details ?? ""),
     x: Number(row.map_x),
     y: Number(row.map_y),
+    postalCode: row.postal_code == null ? "" : String(row.postal_code),
+    streetName: row.street_name == null ? "" : String(row.street_name),
+    coordinateX: row.coordinate_x == null ? null : Number(row.coordinate_x),
+    coordinateZ: row.coordinate_z == null ? null : Number(row.coordinate_z),
     status: String(row.status),
     createdAt: String(row.created_at)
   };
@@ -430,7 +443,7 @@ async function cadIncidents(request: Request, env: Env): Promise<Response> {
   try {
     if (request.method === "GET") {
       const result = await db.execute(
-        "SELECT id, title, priority, backup_required, backup_type, details, map_x, map_y, status, created_at FROM cad_incidents ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, created_at DESC LIMIT 200"
+        "SELECT id, title, priority, backup_required, backup_type, details, map_x, map_y, postal_code, street_name, coordinate_x, coordinate_z, status, created_at FROM cad_incidents ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, created_at DESC LIMIT 200"
       );
       return json({ ok: true, incidents: result.rows.map((row) => incidentFromRow(row as Record<string, unknown>)) });
     }
@@ -444,6 +457,10 @@ async function cadIncidents(request: Request, env: Env): Promise<Response> {
         details?: string;
         x?: number;
         y?: number;
+        postalCode?: string;
+        streetName?: string;
+        coordinateX?: number;
+        coordinateZ?: number;
       };
       try { body = await request.json() as typeof body; }
       catch { return json({ ok: false, error: "Invalid incident data." }, 400); }
@@ -455,6 +472,10 @@ async function cadIncidents(request: Request, env: Env): Promise<Response> {
       const details = String(body.details ?? "").trim();
       const x = Number(body.x);
       const y = Number(body.y);
+      const postalCode = String(body.postalCode ?? "").trim().slice(0, 12);
+      const streetName = String(body.streetName ?? "").trim().slice(0, 100);
+      const coordinateX = body.coordinateX === undefined ? null : Number(body.coordinateX);
+      const coordinateZ = body.coordinateZ === undefined ? null : Number(body.coordinateZ);
       if (!title || title.length > 90) return json({ ok: false, error: "Incident title must be between 1 and 90 characters." }, 400);
       if (!["low", "medium", "high"].includes(priority)) return json({ ok: false, error: "Choose a valid incident priority." }, 400);
       if (!CAD_BACKUP_TYPES.has(backupType)) return json({ ok: false, error: "Choose a valid backup type." }, 400);
@@ -462,16 +483,19 @@ async function cadIncidents(request: Request, env: Env): Promise<Response> {
       if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 100 || y < 0 || y > 100) {
         return json({ ok: false, error: "Incident map position is invalid." }, 400);
       }
+      if (body.coordinateX !== undefined && !Number.isFinite(coordinateX) || body.coordinateZ !== undefined && !Number.isFinite(coordinateZ)) {
+        return json({ ok: false, error: "Incident world coordinates must be finite numbers." }, 400);
+      }
 
       const id = crypto.randomUUID();
       const createdAt = new Date().toISOString();
       await db.execute({
-        sql: "INSERT INTO cad_incidents (id, title, priority, backup_required, backup_type, details, map_x, map_y, status, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)",
-        args: [id, title, priority, backup ? 1 : 0, backupType, details, x, y, discordId, createdAt, createdAt]
+        sql: "INSERT INTO cad_incidents (id, title, priority, backup_required, backup_type, details, map_x, map_y, postal_code, street_name, coordinate_x, coordinate_z, status, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)",
+        args: [id, title, priority, backup ? 1 : 0, backupType, details, x, y, postalCode || null, streetName || null, coordinateX, coordinateZ, discordId, createdAt, createdAt]
       });
       return json({
         ok: true,
-        incident: { id, title, priority, backup, backupType, details, x, y, status: "open", createdAt }
+        incident: { id, title, priority, backup, backupType, details, x, y, postalCode, streetName, coordinateX, coordinateZ, status: "open", createdAt }
       }, 201);
     }
 
