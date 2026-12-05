@@ -137,7 +137,7 @@ jobs:
       - name: Register GSRP verification slash command
         if: ${{ env.DISCORD_BOT_TOKEN != '' && (env.DISCORD_APPLICATION_ID != '' || env.DISCORD_CLIENT_ID != '') }}
         env:
-          GUILD_ID: 1578838853706449027
+          GUILD_ID: "1578838853706449027"
           APPLICATION_ID: ${{ secrets.DISCORD_APPLICATION_ID != '' && secrets.DISCORD_APPLICATION_ID || secrets.DISCORD_CLIENT_ID }}
         run: |
           node --input-type=module <<'NODE'
