@@ -8,10 +8,14 @@ const json = (data: unknown, status = 200): Response =>
     headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
   });
 
-function fromHex(hex: string): Uint8Array {
-  if (!/^[0-9a-f]{128}$/i.test(hex)) throw new Error("Invalid Ed25519 public key");
-  const bytes = new Uint8Array(64);
-  for (let i = 0; i < bytes.length; i++) bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+function fromHex(hex: string, expectedBytes: number): Uint8Array {
+  if (hex.length !== expectedBytes * 2 || !/^[0-9a-f]+$/i.test(hex)) {
+    throw new Error("Invalid hexadecimal value");
+  }
+  const bytes = new Uint8Array(expectedBytes);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
   return bytes;
 }
 
@@ -21,11 +25,17 @@ async function verifySignature(request: Request, body: string, publicKey: string
   if (!signature || !timestamp || !/^[0-9a-f]{128}$/i.test(signature)) return false;
 
   try {
-    const key = await crypto.subtle.importKey("raw", fromHex(publicKey), { name: "Ed25519" }, false, ["verify"]);
+    const key = await crypto.subtle.importKey(
+      "raw",
+      fromHex(publicKey, 32),
+      { name: "Ed25519" },
+      false,
+      ["verify"]
+    );
     return await crypto.subtle.verify(
       { name: "Ed25519" },
       key,
-      fromHex(signature),
+      fromHex(signature, 64),
       new TextEncoder().encode(timestamp + body)
     );
   } catch {
