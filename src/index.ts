@@ -251,8 +251,7 @@ async function liveErlcData(env: Env): Promise<Response> {
 async function officialMapImage(): Promise<Response> {
   try {
     const upstream = await fetch("https://api.erlc.gg/maps/fall_blank.png", {
-      headers: { accept: "image/png,image/*;q=0.9,*/*;q=0.8" },
-      cf: { cacheTtl: 3600, cacheEverything: true }
+      headers: { accept: "image/png,image/*;q=0.9,*/*;q=0.8" }
     });
 
     if (!upstream.ok) {
