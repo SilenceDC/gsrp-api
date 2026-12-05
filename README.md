@@ -23,7 +23,28 @@ Fresh GSRP platform repository. This repository is intentionally independent of 
 - `CLOUDFLARE_API_TOKEN`
 - `CLOUDFLARE_ACCOUNT_ID`
 
-Discord secrets will be added when the Discord application is configured.
+- `DISCORD_PUBLIC_KEY`
+- `DISCORD_BOT_TOKEN`
+- `DISCORD_APPLICATION_ID` (or `DISCORD_CLIENT_ID`)
+- `DISCORD_CLIENT_SECRET`
+- `SESSION_SECRET`
+- `ERLC_SERVER_KEY` (ER:LC private-server API key; required for ER:LC commands)
+
+## ER:LC Discord commands
+
+The Discord Worker uses the official ER:LC v2 API with the server key stored as the `ERLC_SERVER_KEY` Cloudflare Worker secret. The deployment workflow installs it from the matching GitHub Actions repository secret.
+
+Available read-only commands:
+
+- `/erlc-info` — server name, player count, join code, and server settings.
+- `/erlc-players` — current players and teams.
+- `/erlc-join-logs` — recent joins and leaves.
+- `/erlc-kill-logs` — recent kill logs.
+- `/erlc-command-logs` — recent in-game command logs.
+- `/erlc-mod-calls` — recent moderator calls.
+- `/erlc-bans` — server ban list.
+
+ER:LC commands are restricted to Discord members with Administrator or Manage Server permissions. Do not commit or share the ER:LC server key.
 
 ## API smoke tests
 
