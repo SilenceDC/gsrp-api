@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 
 const html = await readFile(new URL("../public/cad/index.html", import.meta.url), "utf8");
-const scriptBlocks = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)];
+const scriptBlocks = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
 
 if (scriptBlocks.length === 0) throw new Error("CAD page does not contain its application script.");
 for (const [index, match] of scriptBlocks.entries()) {
