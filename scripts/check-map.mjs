@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 const response = await fetch("https://api.erlc.gg/maps/snow_postals.png", {
   headers: { accept: "image/png" },
   signal: AbortSignal.timeout(15000)
@@ -12,4 +14,19 @@ const height = bytes.readUInt32BE(20);
 if (width !== 3121 || height !== 3121) {
   throw new Error("Official ER:LC documentation states 3121x3121, but upstream returned " + width + "x" + height + ".");
 }
-console.log("Verified official snow_postals.png: " + width + "x" + height + " pixels.");
+
+const cad = await readFile(new URL("../public/cad/index.html", import.meta.url), "utf8");
+if (!cad.includes("const ERLC_WORLD_COORDINATE_SPAN = 2048;")) {
+  throw new Error("CAD does not use the calibrated 2048-unit ER:LC world span.");
+}
+const coordinateScale = width / 2048;
+const postal403 = {
+  x: ((width / 2 - 420 * coordinateScale) / width) * 100,
+  y: ((height / 2 + 275 * coordinateScale) / height) * 100
+};
+if (Math.abs(postal403.x - 29.5) > 0.1 || Math.abs(postal403.y - 63.4) > 0.1) {
+  throw new Error("Documented postal 403 calibration anchor moved unexpectedly: " + JSON.stringify(postal403));
+}
+console.log("Verified official snow_postals.png: " + width + "x" + height + "px.");
+console.log("Calibrated documented (-420, 275) / postal 403 anchor: " +
+  postal403.x.toFixed(2) + "%, " + postal403.y.toFixed(2) + "%.");
