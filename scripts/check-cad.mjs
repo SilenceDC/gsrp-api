@@ -23,8 +23,12 @@ const required = [
   'target.onwheel=e=>',
   '/api/v1/cad/incidents',
   'Close incident',
+  'postalCode',
+  'streetName',
   'id="close-incident"',
   'ERLC_WORLD_COORDINATE_SPAN = 3121',
+  'postal_code',
+  'street_name',
   'target.ondragstart=e=>{e.preventDefault();return false;}',
   'e.preventDefault();dragging=true',
   'loadMap();refresh();'
