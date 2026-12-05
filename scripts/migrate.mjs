@@ -36,12 +36,19 @@ try {
       continue;
     }
 
-    const sql = await readFile(new URL(file, directory), "utf8");
+    let sql = await readFile(new URL(file, directory), "utf8");
+    if (version === "0002") {
+      // SQLite ALTER TABLE ADD COLUMN is not idempotent. A previous interrupted
+      // run may have applied the column but not recorded this migration.
+      const columns = await client.execute("PRAGMA table_info(agency_roles)");
+      if (columns.rows.some((row) => String(row.name) === "permissions_json")) {
+        sql = sql.replace(/ALTER TABLE agency_roles\\s+ADD COLUMN permissions_json TEXT NOT NULL DEFAULT '\\[\\]';?\\s*/i, "");
+      }
+    }
     console.log(`Applying migration ${version}: ${file}`);
 
-    // CREATE TABLE/INDEX statements use IF NOT EXISTS so a partially
-    // completed run can safely be retried. executeMultiple manages its own
-    // statement batch; do not wrap it in a separate transaction here.
+    // CREATE TABLE/INDEX statements use IF NOT EXISTS, and the one ALTER is
+    // checked above, so an interrupted migration can safely be retried.
     await client.executeMultiple(sql);
     await client.execute({
       sql: "INSERT INTO schema_migrations (version) VALUES (?)",
