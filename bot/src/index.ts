@@ -180,7 +180,7 @@ async function verifyRobloxOwnership(env: Env, sessionId: string, discordId: str
   return `Roblox account @${account.name} successfully verified. Your Verified role has been assigned.`;
 }
 
-async function handleInteraction(interaction: Interaction, env: Env, ctx: ExecutionContext): Promise<Response> {
+async function handleInteraction(interaction: Interaction, env: Env, ctx: WorkerExecutionContext): Promise<Response> {
   const discordId = interaction.member?.user?.id ?? interaction.user?.id;
   if (!discordId) return json(response("Could not identify your Discord account."));
   if (interaction.guild_id !== env.DISCORD_GUILD_ID) return json(response("Verification is only available in the GSRP test server."));
@@ -247,7 +247,7 @@ async function handleInteraction(interaction: Interaction, env: Env, ctx: Execut
 }
 
 export default {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: WorkerExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     if (request.method === "GET" && (url.pathname === "/" || url.pathname === "/health")) {
       return json({ ok: true, service: "GSRP Discord Bot", status: "online", integration: env.DISCORD_PUBLIC_KEY ? "configured" : "awaiting_discord_public_key" });
