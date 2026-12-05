@@ -22,7 +22,7 @@ export class CollaborativeDocument extends DurableObject<CollaborationEnv> {
       this.ctx.storage.sql.exec(`
         CREATE TABLE IF NOT EXISTS document_updates (
           sequence INTEGER PRIMARY KEY AUTOINCREMENT,
-          update BLOB NOT NULL,
+          update_blob BLOB NOT NULL,
           created_at TEXT NOT NULL
         )
       `);
@@ -38,15 +38,14 @@ export class CollaborativeDocument extends DurableObject<CollaborationEnv> {
       ).toArray()[0];
       if (snapshot?.state) Y.applyUpdate(this.document, new Uint8Array(snapshot.state));
       const updates = this.ctx.storage.sql.exec<{ update: ArrayBuffer }>(
-        "SELECT update FROM document_updates ORDER BY sequence ASC"
+        "SELECT update_blob FROM document_updates ORDER BY sequence ASC"
       ).toArray();
-      for (const row of updates) Y.applyUpdate(this.document, new Uint8Array(row.update));
+      for (const row of updates) Y.applyUpdate(this.document, new Uint8Array(row.update_blob));
       this.updateCount = updates.length;
     });
     this.document.on("update", (update: Uint8Array, origin: unknown) => {
-      if (origin === "remote") return;
       this.ctx.storage.sql.exec(
-        "INSERT INTO document_updates (update, created_at) VALUES (?, ?)",
+        "INSERT INTO document_updates (update_blob, created_at) VALUES (?, ?)",
         update,
         new Date().toISOString()
       );
@@ -90,6 +89,10 @@ export class CollaborativeDocument extends DurableObject<CollaborationEnv> {
     encoding.writeVarUint(encoder, 0);
     syncProtocol.writeSyncStep2(encoder, this.document);
     server.send(encoding.toUint8Array(encoder));
+    const handshake = encoding.createEncoder();
+    encoding.writeVarUint(handshake, 0);
+    syncProtocol.writeSyncStep1(handshake, this.document);
+    server.send(encoding.toUint8Array(handshake));
     return new Response(null, { status: 101, webSocket: client });
   }
 
