@@ -202,7 +202,7 @@ async function handleInteraction(interaction: Interaction, env: Env): Promise<Re
     if (!username) return json(response("Please enter your Roblox username."));
     try {
       const session = await createVerificationSession(env, discordId, username);
-      await env.VERIFY_SESSIONS.put(`verify-code:${session.sessionId}`, await sha256(session.code.toUpperCase()), { expirationTtl: 600 });
+      await env.VERIFY_SESSIONS.put(`verify-code:${session.sessionId}`, session.code.toUpperCase(), { expirationTtl: 600 });
       return json({
         type: 4,
         data: {
