@@ -1,3 +1,4 @@
+import { CollaborativeDocument } from "./collaborative-document";
 import { createClient } from "@libsql/client/web";
 
 interface KVNamespace {
@@ -19,6 +20,10 @@ interface Env {
   DISCORD_VERIFIED_ROLE_ID?: string;
   SESSION_SECRET?: string;
   ERLC_SERVER_KEY?: string;
+  COLLABORATIVE_DOCUMENTS: {
+    idFromName(name: string): unknown;
+    get(id: unknown): { fetch(request: Request): Promise<Response> };
+  };
 }
 
 const json = (data: unknown, status = 200): Response =>
@@ -518,6 +523,8 @@ async function databaseStatus(env: Env): Promise<{
   }
 }
 
+export { CollaborativeDocument };
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -548,6 +555,30 @@ export default {
         status: "online",
         timestamp: new Date().toISOString()
       });
+    }
+
+    const collaborationMatch = url.pathname.match(/^\\/api\\/v1\\/documents\\/([A-Za-z0-9_-]{1,80})\\/collaboration$/);
+    if (request.headers.get("Upgrade")?.toLowerCase() === "websocket" && collaborationMatch) {
+      const discordId = await readSession(request, env);
+      if (!discordId) return json({ ok: false, error: "Sign in with Discord to edit government documents." }, 401);
+      if (!env.TURSO_DATABASE_URL || !env.TURSO_AUTH_TOKEN) return json({ ok: false, error: "Document storage is unavailable." }, 503);
+      const db = createClient({ url: env.TURSO_DATABASE_URL, authToken: env.TURSO_AUTH_TOKEN });
+      try {
+        const verified = await db.execute({
+          sql: "SELECT discord_id FROM verified_accounts WHERE discord_id = ? LIMIT 1",
+          args: [discordId]
+        });
+        if (!verified.rows.length) return json({ ok: false, error: "Verify your Roblox account before editing government documents." }, 403);
+      } catch {
+        return json({ ok: false, error: "Could not verify document access. Please retry." }, 503);
+      } finally { db.close(); }
+      const documentId = collaborationMatch[1];
+      const id = env.COLLABORATIVE_DOCUMENTS.idFromName(documentId);
+      const stub = env.COLLABORATIVE_DOCUMENTS.get(id);
+      const headers = new Headers(request.headers);
+      headers.set("x-gsrp-user", discordId);
+      headers.set("x-gsrp-document", documentId);
+      return stub.fetch(new Request(request, { headers }));
     }
 
     if (request.method === "GET" && url.pathname === "/api/v1/cad/access") {
