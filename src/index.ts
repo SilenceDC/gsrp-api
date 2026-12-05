@@ -258,7 +258,7 @@ async function liveErlcData(env: Env): Promise<Response> {
 
 async function officialMapImage(): Promise<Response> {
   try {
-    const upstream = await fetch("https://api.erlc.gg/maps/fall_blank.png", {
+    const upstream = await fetch("https://api.erlc.gg/maps/snow_postals.png", {
       headers: { accept: "image/png,image/*;q=0.9,*/*;q=0.8" }
     });
 
