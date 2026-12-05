@@ -8,7 +8,7 @@
   },
   "dependencies": {
     "@libsql/client": "^0.15.15",
-    "@y/protocols": "^1.0.6",
+    "y-protocols": "^1.0.6",
     "lib0": "^0.2.114",
     "yjs": "^13.6.27"
   },
