@@ -199,8 +199,9 @@ const agencies=[
 ["Transportation","DOT","Road operations, traffic support and hazards","2 units","Public works"]
 ];
 const viewInfo={overview:["Overview","Operations overview","A unified view of calls, field units and agency activity."],map:["Live Map","Live operations map","Monitor incident locations and field unit activity."],calls:["Dispatch Calls","Dispatch calls","Create incidents, coordinate response and track outcomes."],units:["Units","Unit management","View the roster and update field unit availability."],personnel:["Personnel","Personnel roster","Browse sample members and their agency assignments."],agencies:["Agencies","Agency directory","A central platform designed to support separate agency teams."],activity:["Activity Log","System activity","A session history of actions taken in this demonstration."]};
-// The 128px-per-world-pixel correction belongs to the previous z0 tile renderer.
-// Do not apply that legacy tiled-map scale to current official 5355px map images.
+// Legacy tiled renderer only: worldPoint() divides both axes by 128; map offsets remain 0.
+// Keep that exact rule if using the old fall2026/z0/0_0.webp tiles again.
+// It is not the transform for the current official 5355px single-image maps.
 let officialMapUrls=[], selectedOfficialMap="";
 let selected=calls[0].id, currentView="overview", activity=[{title:"CAD demo session started",detail:"Sample environment loaded in this browser.",time:"12:00"},{title:"Unit GSP-214 assigned",detail:"Assigned to incident INC-26041.",time:"12:42"},{title:"EMS-08 marked en route",detail:"Responding to multi-vehicle collision.",time:"12:43"}];
 const $=id=>document.getElementById(id);
