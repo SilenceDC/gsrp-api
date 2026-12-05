@@ -213,18 +213,66 @@ async function verificationCheck(request: Request, env: Env): Promise<Response> 
   return json({ ok: true, message: `Successfully verified Roblox account @${session.username}. Your Discord Verified role has been assigned.` });
 }
 
+async function fetchWithRetry(
+  input: RequestInfo | URL,
+  init: RequestInit,
+  attempts = 2,
+  timeoutMs = 9000
+): Promise<Response> {
+  let lastError: unknown = new Error("Upstream request failed.");
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      const response = await fetch(input, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      const retryable = response.status === 408 || response.status === 429 ||
+        response.status === 500 || response.status === 502 ||
+        response.status === 503 || response.status === 504;
+      if (!retryable || attempt === attempts - 1) return response;
+      try { await response.body?.cancel(); } catch {}
+      const retryAfter = Number(response.headers.get("retry-after") ?? "0");
+      const delay = Number.isFinite(retryAfter) && retryAfter > 0
+        ? Math.min(750, retryAfter * 1000)
+        : 250 * (attempt + 1);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    } catch (error) {
+      lastError = error;
+      if (attempt < attempts - 1) await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)));
+    }
+  }
+  throw lastError;
+}
+
 async function liveErlcData(env: Env): Promise<Response> {
   if (!env.ERLC_SERVER_KEY) {
     return json({ ok: false, error: "ER:LC server key is not configured on the GSRP API Worker." }, 503);
   }
 
+  const cacheKey = new Request("https://gsrp-cache.internal/api/v1/erlc/live");
   try {
-    const upstream = await fetch("https://api.erlc.gg/v2/server?Players=true&EmergencyCalls=true", {
-      headers: { "server-key": env.ERLC_SERVER_KEY, accept: "application/json" }
-    });
+    try {
+      const cached = await caches.default.match(cacheKey);
+      if (cached) return cached;
+    } catch {
+      // The live feed continues without edge caching if Cache API is unavailable.
+    }
+
+    const upstream = await fetchWithRetry(
+      "https://api.erlc.gg/v2/server?Players=true&EmergencyCalls=true",
+      {
+        headers: { "server-key": env.ERLC_SERVER_KEY, accept: "application/json" }
+      },
+      2,
+      9000
+    );
 
     if (!upstream.ok) {
-      return json({ ok: false, error: "ER:LC rejected the live data request.", upstreamStatus: upstream.status }, 502);
+      const status = upstream.status;
+      return json({
+        ok: false,
+        error: status === 429 || status >= 500
+          ? "ER:LC is temporarily unavailable. The CAD will retry automatically."
+          : "ER:LC rejected the live data request.",
+        upstreamStatus: status
+      }, 502);
     }
 
     const payload = await upstream.json() as {
@@ -238,10 +286,10 @@ async function liveErlcData(env: Env): Promise<Response> {
     };
 
     if (payload.error || payload.message) {
-      return json({ ok: false, error: "ER:LC returned an API error." }, 502);
+      return json({ ok: false, error: "ER:LC returned an API error. The CAD will retry automatically." }, 502);
     }
 
-    return new Response(JSON.stringify({
+    const body = JSON.stringify({
       ok: true,
       fetchedAt: new Date().toISOString(),
       server: {
@@ -251,23 +299,26 @@ async function liveErlcData(env: Env): Promise<Response> {
       },
       players: Array.isArray(payload.Players) ? payload.Players : [],
       emergencyCalls: Array.isArray(payload.EmergencyCalls) ? payload.EmergencyCalls : []
-    }), {
+    });
+    const cachedResponse = new Response(body, {
       headers: {
         "content-type": "application/json; charset=utf-8",
-        "cache-control": "no-store",
+        "cache-control": "public, max-age=5, s-maxage=5",
         "x-content-type-options": "nosniff"
       }
     });
+    try { await caches.default.put(cacheKey, cachedResponse.clone()); } catch {}
+    return cachedResponse;
   } catch {
-    return json({ ok: false, error: "Could not contact the ER:LC API." }, 502);
+    return json({ ok: false, error: "Could not contact ER:LC. The CAD will retry automatically." }, 502);
   }
 }
 
 async function officialMapImage(): Promise<Response> {
   try {
-    const upstream = await fetch("https://api.erlc.gg/maps/snow_postals.png", {
+    const upstream = await fetchWithRetry("https://api.erlc.gg/maps/snow_postals.png", {
       headers: { accept: "image/png,image/*;q=0.9,*/*;q=0.8" }
-    });
+    }, 2, 10000);
 
     if (!upstream.ok) {
       return json({ ok: false, error: `ER:LC official map image returned HTTP ${upstream.status}.` }, 502);
@@ -294,9 +345,9 @@ async function officialMapImage(): Promise<Response> {
 
 async function officialMapImages(): Promise<Response> {
   try {
-    const upstream = await fetch("https://api.erlc.gg/maps", {
+    const upstream = await fetchWithRetry("https://api.erlc.gg/maps", {
       headers: { accept: "application/json" }
-    });
+    }, 2, 10000);
 
     if (!upstream.ok) {
       return json({ ok: false, error: "ER:LC official map list is temporarily unavailable." }, 502);
