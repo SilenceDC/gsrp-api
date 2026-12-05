@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1220"><title>Verify Account | GSRP</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 75% 15%,#173b5b 0,transparent 38%),#0b1220;color:#eaf2fb;font-family:Inter,system-ui,sans-serif;display:grid;place-items:center;padding:24px}.card{width:min(540px,100%);background:#111e2e;border:1px solid #2a4059;border-radius:16px;padding:30px;box-shadow:0 24px 70px #0005}.brand{font-size:12px;letter-spacing:.18em;color:#8db6de;font-weight:800}.brand span{color:#fff}.title{font-size:30px;letter-spacing:-.04em;margin:22px 0 8px}.muted{color:#9db0c5;font-size:14px;line-height:1.65}.btn{display:inline-flex;justify-content:center;align-items:center;width:100%;padding:13px 16px;border:0;border-radius:9px;background:#2469a8;color:#fff;font-weight:750;font-size:14px;text-decoration:none;cursor:pointer;margin-top:16px}.btn.secondary{background:#1b2c40;border:1px solid #3b526c}.btn:disabled{opacity:.55;cursor:not-allowed}input{width:100%;margin-top:8px;padding:13px;border:1px solid #3a526d;border-radius:8px;background:#0b1726;color:white;font-size:15px;outline:none}label{display:block;margin-top:22px;font-size:12px;font-weight:700;color:#c5d5e6}.hidden{display:none!important}.status{margin-top:18px;padding:13px;border-radius:8px;background:#0b1726;color:#adc2d8;font-size:13px;line-height:1.6;overflow-wrap:anywhere}.code{font:800 22px ui-monospace,monospace;letter-spacing:.1em;color:#9bd0ff;text-align:center;padding:18px;background:#0a1522;border:1px dashed #47729a;border-radius:9px;margin:14px 0}.steps{font-size:13px;color:#a9bbce;line-height:1.7;padding-left:20px}.small{font-size:11px;color:#7890aa;margin-top:20px}
+</style>
+</head>
+<body><main class="card">
+<div class="brand"><span>GSRP</span> / ACCOUNT VERIFICATION</div>
+<h1 class="title">Verify your account</h1>
+<p class="muted">Link your Discord identity to your Roblox account. GSRP never asks for your Roblox password or cookie.</p>
+<section id="signed-out"><a class="btn" href="/auth/discord">Continue with Discord</a></section>
+<section id="signed-in" class="hidden">
+<p id="identity" class="muted"></p>
+<div id="start-panel">
+<label for="username">Roblox username</label><input id="username" maxlength="20" minlength="3" autocomplete="off" placeholder="Enter your Roblox username">
+<button class="btn" id="start">Generate verification code</button>
+</div>
+<div id="code-panel" class="hidden">
+<p class="muted">Open your Roblox profile and temporarily add this code to your profile description:</p>
+<div class="code" id="code"></div>
+<a id="profile" class="btn secondary" target="_blank" rel="noopener">Open Roblox profile</a>
+<ol class="steps"><li>Paste the code into your Roblox profile description.</li><li>Save your Roblox profile.</li><li>Return here and check verification.</li></ol>
+<button class="btn" id="check">I've added the code — verify</button>
+</div>
+<button class="btn secondary" id="logout">Sign out</button>
+</section>
+<div id="status" class="status hidden" role="status"></div>
+<p class="small">Verification codes expire after 10 minutes. Remove the code from your Roblox description after verification.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let sessionId=null;
+function status(message){$("status").textContent=message;$("status").classList.remove("hidden")}
+async function request(path,body){const r=await fetch(path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Request failed");return d}
+(async()=>{try{const r=await fetch("/api/v1/me");if(!r.ok)throw new Error();const me=await r.json();$("signed-out").classList.add("hidden");$("signed-in").classList.remove("hidden");$("identity").textContent=me.verified?"Already verified as @"+me.account.roblox_username+".":"Signed in with Discord. Complete Roblox ownership verification below.";if(me.verified){$("start-panel").classList.add("hidden");status("Your account is already verified.");}}catch{$("signed-out").classList.remove("hidden")}})();
+$("start").addEventListener("click",async()=>{try{$("start").disabled=true;const d=await request("/api/v1/verification/start",{username:$("username").value});sessionId=d.sessionId;$("code").textContent=d.code;$("profile").href=d.profileUrl;$("code-panel").classList.remove("hidden");$("start-panel").classList.add("hidden");status("Code generated. It expires in 10 minutes.");}catch(e){status(e.message)}finally{$("start").disabled=false}});
+$("check").addEventListener("click",async()=>{try{$("check").disabled=true;const d=await request("/api/v1/verification/check",{sessionId});status(d.message);$("code-panel").classList.add("hidden");}catch(e){status(e.message)}finally{$("check").disabled=false}});
+$("logout").addEventListener("click",async()=>{await fetch("/auth/logout",{method:"POST"});location.reload()});
+</script></body></html>

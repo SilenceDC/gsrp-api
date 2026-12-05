@@ -9,5 +9,16 @@
       "enabled": true,
       "invocation_logs": true
     }
+  },
+  "kv_namespaces": [
+    {
+      "binding": "VERIFY_SESSIONS",
+      "id": "db7b0ca628ed4fa2a421827e65e555d3"
+    }
+  ],
+  "vars": {
+    "DISCORD_GUILD_ID": "1578838853706449027",
+    "DISCORD_VERIFY_CHANNEL_ID": "1578843470968266764",
+    "DISCORD_VERIFIED_ROLE_ID": "1578843367066968174"
   }
 }

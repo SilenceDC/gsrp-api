@@ -7,8 +7,19 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*", "/health"],
+    "run_worker_first": ["/api/*", "/health", "/auth/*"],
     "not_found_handling": "single-page-application"
+  },
+  "kv_namespaces": [
+    {
+      "binding": "VERIFY_SESSIONS",
+      "id": "db7b0ca628ed4fa2a421827e65e555d3"
+    }
+  ],
+  "vars": {
+    "DISCORD_GUILD_ID": "1578838853706449027",
+    "DISCORD_VERIFIED_ROLE_ID": "1578843367066968174",
+    "DISCORD_REDIRECT_URI": "https://gsrp-api.gsrp.workers.dev/auth/discord/callback"
   },
   "observability": {
     "enabled": true,
