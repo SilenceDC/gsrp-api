@@ -559,7 +559,7 @@ export default {
       });
     }
 
-    const collaborationMatch = url.pathname.match(/^\\/api\\/v1\\/documents\\/([A-Za-z0-9_-]{1,80})\\/collaboration$/);
+    const collaborationMatch = url.pathname.match(/^\/api\/v1\/documents\/([A-Za-z0-9_-]{1,80})\/collaboration$/);
     if (request.headers.get("Upgrade")?.toLowerCase() === "websocket" && collaborationMatch) {
       const discordId = await readSession(request, env);
       if (!discordId) return json({ ok: false, error: "Sign in with Discord to edit government documents." }, 401);
