@@ -243,16 +243,16 @@ async function erlcCommandReply(name: string, env: Env): Promise<string> {
       `Join code: ${cleanField(data.JoinKey)}`,
       `Account verification: ${cleanField(data.AccVerifiedReq)}`,
       `Team balance: ${data.TeamBalance === true ? "Enabled" : data.TeamBalance === false ? "Disabled" : "Unknown"}`
-    ].join("\\n");
+    ].join("\n");
   }
   if (name === "erlc-players") {
     const data = await fetchErlc("/v2/server?Players=true", env.ERLC_SERVER_KEY!);
     const players = Array.isArray(data.Players) ? data.Players as Array<Record<string, unknown>> : [];
-    if (!players.length) return "**ER:LC Players**\\nNo players are currently listed in the server.";
+    if (!players.length) return "**ER:LC Players**\nNo players are currently listed in the server.";
     const lines = players.slice(0, 20).map((player) =>
       `• **${cleanField(player.Player)}** — ${cleanField(player.Team)}${player.Callsign ? ` (${cleanField(player.Callsign)})` : ""}`
     );
-    return `**ER:LC Players — ${players.length} online**\\n${lines.join("\\n")}${players.length > 20 ? `\\n…and ${players.length - 20} more.` : ""}`.slice(0, 1900);
+    return `**ER:LC Players — ${players.length} online**\n${lines.join("\n")}${players.length > 20 ? `\n…and ${players.length - 20} more.` : ""}`.slice(0, 1900);
   }
   const logConfig: Record<string, { path: string; key: string; title: string; fields: string[] }> = {
     "erlc-join-logs": { path: "/v2/server?JoinLogs=true", key: "JoinLogs", title: "Join / Leave Logs", fields: ["Player", "Join", "Timestamp"] },
@@ -264,7 +264,7 @@ async function erlcCommandReply(name: string, env: Env): Promise<string> {
   if (config) {
     const data = await fetchErlc(config.path, env.ERLC_SERVER_KEY!);
     const entries = Array.isArray(data[config.key]) ? data[config.key] as Array<Record<string, unknown>> : [];
-    if (!entries.length) return `**ER:LC ${config.title}**\\nNo entries were returned.`;
+    if (!entries.length) return `**ER:LC ${config.title}**\nNo entries were returned.`;
     const lines = entries.slice(0, 8).map((entry) => {
       const parts = config.fields.map((field) => {
         const value = entry[field];
@@ -274,14 +274,14 @@ async function erlcCommandReply(name: string, env: Env): Promise<string> {
       });
       return `• ${parts.join(" | ")}`;
     });
-    return `**ER:LC ${config.title} — latest ${Math.min(entries.length, 8)}**\\n${lines.join("\\n")}`.slice(0, 1900);
+    return `**ER:LC ${config.title} — latest ${Math.min(entries.length, 8)}**\n${lines.join("\n")}`.slice(0, 1900);
   }
   if (name === "erlc-bans") {
     const data = await fetchErlc("/v1/server/bans", env.ERLC_SERVER_KEY!);
     const values = Array.isArray(data) ? data : Object.values(data).find(Array.isArray) as unknown[] | undefined;
     const bans = Array.isArray(values) ? values as Array<Record<string, unknown>> : [];
-    if (!bans.length) return "**ER:LC Ban List**\\nNo bans were returned.";
-    return `**ER:LC Ban List — ${bans.length} entries**\\n${bans.slice(0, 15).map((ban) => `• ${cleanField(ban.Username ?? ban.Player ?? ban.Name)} (${cleanField(ban.UserId ?? ban.Id)})`).join("\\n")}`.slice(0, 1900);
+    if (!bans.length) return "**ER:LC Ban List**\nNo bans were returned.";
+    return `**ER:LC Ban List — ${bans.length} entries**\n${bans.slice(0, 15).map((ban) => `• ${cleanField(ban.Username ?? ban.Player ?? ban.Name)} (${cleanField(ban.UserId ?? ban.Id)})`).join("\n")}`.slice(0, 1900);
   }
   throw new Error("Unknown ER:LC command.");
 }
