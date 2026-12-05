@@ -64,5 +64,5 @@ jobs:
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.DISCORD_BOT_TOKEN != '' }}
         run: printf '%s' "$DISCORD_BOT_TOKEN" | npx wrangler secret put DISCORD_BOT_TOKEN --name gsrp-discord-bot
       - name: Deploy Discord interactions Worker
-        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.DISCORD_PUBLIC_KEY != '' && env.DISCORD_BOT_TOKEN != '' }}
         run: npx wrangler deploy --config bot/wrangler.jsonc
