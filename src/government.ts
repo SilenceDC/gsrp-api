@@ -497,13 +497,13 @@ async function documentAccess(db: Db, env: GovernmentEnv, discordId: string | nu
     const agencyId = doc.agency_id ? String(doc.agency_id) : "";
     if (admin) {
       canRead = true;
-      canEdit = !["published", "archived"].includes(status);
+      canEdit = ["draft", "rejected"].includes(status);
       canSubmit = ["draft", "rejected"].includes(status);
       canApprove = status === "under_review";
       canPublish = status === "approved";
     } else if (agencyId) {
       canRead = canRead || await hasAgencyPermission(db, discordId, agencyId, "documents.read");
-      canEdit = !["published", "archived"].includes(status) &&
+      canEdit = ["draft", "rejected"].includes(status) &&
         await hasAgencyPermission(db, discordId, agencyId, "documents.edit");
       canSubmit = ["draft", "rejected"].includes(status) &&
         await hasAgencyPermission(db, discordId, agencyId, "documents.submit");
@@ -520,7 +520,7 @@ async function updateDocument(request: Request, db: Db, env: GovernmentEnv, disc
   const permission = await documentPermission(db, env, discordId, documentId, "documents.edit");
   if (!permission.document) return response({ ok: false, error: "Document not found." }, 404);
   if (!permission.allowed) return response({ ok: false, error: "You do not have permission to edit this document." }, 403);
-  if (["published", "archived"].includes(String(permission.document.document_status))) return response({ ok: false, error: "Published or archived documents are locked. Create a new bill or revision instead." }, 409);
+  if (!["draft", "rejected"].includes(String(permission.document.document_status))) return response({ ok: false, error: "Documents are locked while under review, approved, published or archived." }, 409);
   const body = await readJson(request);
   if (!body) return response({ ok: false, error: "Invalid document update." }, 400);
   const current = await db.execute({ sql: "SELECT title, summary, content_json FROM government_documents WHERE id = ?", args: [documentId] });
@@ -560,6 +560,8 @@ async function documentWorkflow(request: Request, db: Db, env: GovernmentEnv, di
     await db.execute({ sql: "UPDATE government_documents SET document_status = 'under_review', updated_by_discord_id = ?, updated_at = ? WHERE id = ?", args: [discordId, timestamp, documentId] });
   } else if (action === "approve") {
     if (String(permission.document.document_status) !== "under_review") return response({ ok: false, error: "Only documents under review can be approved." }, 409);
+    const author = await db.execute({ sql: "SELECT created_by_discord_id FROM government_documents WHERE id = ?", args: [documentId] });
+    if (String(author.rows[0]?.created_by_discord_id) === discordId) return response({ ok: false, error: "The document creator cannot approve their own document." }, 409);
     const decision = String(body.decision ?? "approved");
     if (!["approved", "rejected"].includes(decision)) return response({ ok: false, error: "Decision must be approved or rejected." }, 400);
     await db.execute({
@@ -571,7 +573,7 @@ async function documentWorkflow(request: Request, db: Db, env: GovernmentEnv, di
     await db.execute({ sql: "UPDATE government_documents SET document_status = ?, updated_by_discord_id = ?, updated_at = ? WHERE id = ?", args: [decision === "approved" ? "approved" : "rejected", discordId, timestamp, documentId] });
   } else if (action === "publish") {
     const current = String(permission.document.document_status);
-    const approvals = await db.execute({ sql: "SELECT COUNT(*) AS count FROM government_document_approvals WHERE document_id = ? AND decision = 'approved'", args: [documentId] });
+    const approvals = await db.execute({ sql: "SELECT COUNT(*) AS count FROM government_document_approvals a JOIN government_documents d ON d.id = a.document_id WHERE a.document_id = ? AND a.decision = 'approved' AND a.approver_discord_id <> d.created_by_discord_id", args: [documentId] });
     if (current !== "approved" || Number(approvals.rows[0]?.count ?? 0) < 1) return response({ ok: false, error: "A document must be approved before it can be published." }, 409);
     await db.execute({ sql: "UPDATE government_documents SET document_status = 'published', is_public = ?, published_at = ?, updated_by_discord_id = ?, updated_at = ? WHERE id = ?", args: [body.isPublic === false ? 0 : 1, timestamp, discordId, timestamp, documentId] });
   }
@@ -734,8 +736,8 @@ export async function authorizeDocumentCollaboration(
     if (!(await verified(db, discordId))) return { allowed: false, status: 403, error: "Verify your Roblox account before editing government documents." };
     const result = await db.execute({ sql: "SELECT agency_id, document_status FROM government_documents WHERE id = ?", args: [documentId] });
     if (!result.rows.length) return { allowed: false, status: 404, error: "Document not found." };
-    if (String(result.rows[0].document_status) === "published" || String(result.rows[0].document_status) === "archived") {
-      return { allowed: false, status: 409, error: "Published or archived documents cannot be edited collaboratively." };
+    if (!["draft", "rejected"].includes(String(result.rows[0].document_status))) {
+      return { allowed: false, status: 409, error: "Documents can only be edited while in draft or rejected status." };
     }
     if (await hasPlatformAdminAccess(db, env, discordId)) return { allowed: true };
     const agencyId = result.rows[0].agency_id ? String(result.rows[0].agency_id) : "";
