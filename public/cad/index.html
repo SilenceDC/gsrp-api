@@ -237,6 +237,7 @@ $("incident-form").addEventListener("submit",async e=>{
  const form=e.currentTarget,submitButton=form.querySelector('button[type="submit"]'),data=new FormData(form);
  const incident={title:String(data.get("title")||"").trim(),priority:String(data.get("priority")||"medium"),backup:data.get("backup")==="on",backupType:String(data.get("backupType")||"Police"),details:String(data.get("details")||"").trim(),postalCode:String(data.get("postalCode")||"").trim(),streetName:String(data.get("streetName")||"").trim(),coordinateX:state.pendingIncidentPoint.coordinateX,coordinateZ:state.pendingIncidentPoint.coordinateZ,x:state.pendingIncidentPoint.x,y:state.pendingIncidentPoint.y};
  if(!incident.title)return;
+ if(!incident.postalCode&&!incident.streetName){alert("Enter a postal code or street name for the incident location.");return;}
  submitButton.disabled=true;submitButton.textContent="Saving…";
  try{
   const response=await fetch("/api/v1/cad/incidents",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(incident),signal:AbortSignal.timeout(10000)});
