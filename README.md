@@ -28,6 +28,7 @@ Fresh GSRP platform repository. This repository is intentionally independent of 
 - `DISCORD_APPLICATION_ID` (or `DISCORD_CLIENT_ID`)
 - `DISCORD_CLIENT_SECRET`
 - `SESSION_SECRET`
+- `PLATFORM_ADMIN_DISCORD_IDS` (comma-separated Discord user IDs that may create and manage agencies and government-wide records)
 - `ERLC_API_KEY` (existing ER:LC private-server API key; required for ER:LC commands)
 
 ## ER:LC Discord commands
@@ -52,3 +53,14 @@ ER:LC commands are restricted to Discord members with Administrator or Manage Se
 - `GET /api/v1/status` (includes a live Turso connection check once Worker secrets are installed)
 
 No legacy project code, database data, or secrets should be copied into this repository.
+
+
+## Government platform foundation
+
+The government API is available under `/api/v1/government`. It includes configurable agencies and memberships, agency application forms and submissions, personnel actions, legislation and official-document records, document comments, version records, approval and publication workflow, and audit-log writes.
+
+Government administration endpoints require a Discord website session and a verified Roblox account. Agency permissions are stored on agency roles. Publicly published documents and public agencies can be read without signing in.
+
+Set the GitHub Actions secret `PLATFORM_ADMIN_DISCORD_IDS` to a comma-separated allow-list of trusted Discord user IDs. This is the bootstrap permission for creating agencies and government-wide records; do not use a public or shared value. The platform does not grant administrator access merely because someone has verified a Roblox account.
+
+The collaboration WebSocket is restricted to an existing government document and the relevant agency's `documents.edit` permission. A browser editor and public legislation pages are still required before these APIs are a complete end-user feature.
