@@ -441,8 +441,18 @@ async function loadMyApplications() {
     el.innerHTML = result.applications.length ? result.applications.map((app) =>
       '<div class="record-row"><div><strong>' + esc(app.agency_name) + '</strong><small>Submitted ' + new Date(app.submitted_at).toLocaleString() + '</small>' +
       (app.review_note ? '<p>' + esc(app.review_note) + '</p>' : "") +
-      '</div>' + statusPill(app.application_status) + '</div>'
+      '</div><div class="record-meta">' + statusPill(app.application_status) +
+      (["submitted", "under_review"].includes(app.application_status) ? '<button class="button button-small" data-withdraw-application="' + esc(app.id) + '">Withdraw</button>' : "") + '</div></div>'
     ).join("") : '<div class="empty-state"><strong>No applications submitted</strong><span>When you apply to an agency, your status will appear here.</span></div>';
+    el.querySelectorAll("[data-withdraw-application]").forEach(button => button.addEventListener("click", async () => {
+      const id = button.dataset.withdrawApplication;
+      if (!confirm("Withdraw this application?")) return;
+      try {
+        await api("/api/v1/government/applications/" + encodeURIComponent(id) + "/withdraw", { method: "POST" });
+        notify("Application withdrawn.", "success");
+        loadMyApplications();
+      } catch (error) { notify(error.message, "error"); }
+    }));
   } catch (error) {
     el.innerHTML = '<div class="empty-state">' + esc(error.message) + "</div>";
   }
