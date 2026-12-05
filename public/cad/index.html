@@ -242,9 +242,9 @@ function renderAgencies(){$("agency-grid").innerHTML=agencies.map((a,i)=>'<div c
 function renderActivity(){$("activity-list").innerHTML=activity.map(a=>'<div class="activity"><span class="activity-mark"></span><div><strong>'+esc(a.title)+'</strong><p>'+esc(a.detail)+'</p></div><time>'+a.time+'</time></div>').join("");}
 function mapImageLabel(url){
  const filename=new URL(url).pathname.split("/").pop()||"official map";
- const clean=filename.replace(/\\.png$/i,"").replace(/_blank$/i,"").replace(/_postals$/i,"");
+ const clean=filename.replace(/\.png$/i,"").replace(/_blank$/i,"").replace(/_postals$/i,"");
  const season=clean.charAt(0).toUpperCase()+clean.slice(1);
- return season+" • "+(/_postals\\.png$/i.test(filename)?"Postals":"Blank");
+ return season+" • "+(/_postals\.png$/i.test(filename)?"Postals":"Blank");
 }
 function normalizeMapUrl(value){
  if(typeof value!=="string"||!value.trim())return null;
@@ -271,7 +271,7 @@ async function loadOfficialMaps(){
   if(!response.ok||!Array.isArray(payload.maps))throw new Error(payload.error||"Official map list unavailable");
   officialMapUrls=[...new Set(payload.maps.map(normalizeMapUrl).filter(Boolean))];
   if(officialMapUrls.length===0)throw new Error("No official map images were listed");
-  const preferred=officialMapUrls.find(url=>/fall_blank\\.png$/i.test(url))||officialMapUrls.find(url=>/_blank\\.png$/i.test(url))||officialMapUrls[0];
+  const preferred=officialMapUrls.find(url=>/fall_blank\.png$/i.test(url))||officialMapUrls.find(url=>/_blank\.png$/i.test(url))||officialMapUrls[0];
   selectedOfficialMap=preferred;
   if(select){
    select.innerHTML=officialMapUrls.map(url=>'<option value="'+esc(url)+'">'+esc(mapImageLabel(url))+'</option>').join("");
