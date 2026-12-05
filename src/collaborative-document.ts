@@ -3,6 +3,12 @@ import * as Y from "yjs";
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
 import * as syncProtocol from "y-protocols/sync";
+import {
+  Awareness,
+  applyAwarenessUpdate,
+  encodeAwarenessUpdate,
+  removeAwarenessStates
+} from "y-protocols/awareness";
 
 export interface CollaborationEnv {}
 
@@ -13,11 +19,15 @@ const SNAPSHOT_INTERVAL = 100;
 
 export class CollaborativeDocument extends DurableObject<CollaborationEnv> {
   private document: Y.Doc;
+  private awareness: Awareness;
   private updateCount = 0;
+  private restoring = true;
+  private socketClients = new Map<WebSocket, Set<number>>();
 
   constructor(ctx: DurableObjectState, env: CollaborationEnv) {
     super(ctx, env);
     this.document = new Y.Doc();
+    this.awareness = new Awareness(this.document);
     ctx.blockConcurrencyWhile(async () => {
       this.ctx.storage.sql.exec(`
         CREATE TABLE IF NOT EXISTS document_updates (
@@ -42,8 +52,22 @@ export class CollaborativeDocument extends DurableObject<CollaborationEnv> {
       ).toArray();
       for (const row of updates) Y.applyUpdate(this.document, new Uint8Array(row.update_blob));
       this.updateCount = updates.length;
+      this.restoring = false;
+    });
+    this.awareness.on("update", ({ added, updated, removed }, origin) => {
+      const changed = [...added, ...updated, ...removed];
+      if (!changed.length) return;
+      const encoder = encoding.createEncoder();
+      encoding.writeVarUint(encoder, 1);
+      encoding.writeVarUint8Array(encoder, encodeAwarenessUpdate(this.awareness, changed));
+      const message = encoding.toUint8Array(encoder);
+      for (const socket of this.ctx.getWebSockets()) {
+        if (origin === socket) continue;
+        try { socket.send(message); } catch { /* Peers recover presence after reconnecting. */ }
+      }
     });
     this.document.on("update", (update: Uint8Array, origin: unknown) => {
+      if (this.restoring) return;
       this.ctx.storage.sql.exec(
         "INSERT INTO document_updates (update_blob, created_at) VALUES (?, ?)",
         update,
@@ -84,6 +108,7 @@ export class CollaborativeDocument extends DurableObject<CollaborationEnv> {
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({ userId, documentId } satisfies ConnectionAttachment);
+    this.socketClients.set(server, new Set());
 
     const encoder = encoding.createEncoder();
     encoding.writeVarUint(encoder, 0);
@@ -105,17 +130,37 @@ export class CollaborativeDocument extends DurableObject<CollaborationEnv> {
     try {
       const decoder = decoding.createDecoder(bytes);
       const messageType = decoding.readVarUint(decoder);
-      if (messageType !== 0) throw new Error("Unsupported collaboration message.");
-      const encoder = encoding.createEncoder();
-      encoding.writeVarUint(encoder, 0);
-      syncProtocol.readSyncMessage(decoder, encoder, this.document, "remote");
-      if (encoding.length(encoder) > 1) socket.send(encoding.toUint8Array(encoder));
+      if (messageType === 0) {
+        const encoder = encoding.createEncoder();
+        encoding.writeVarUint(encoder, 0);
+        syncProtocol.readSyncMessage(decoder, encoder, this.document, socket);
+        if (encoding.length(encoder) > 1) socket.send(encoding.toUint8Array(encoder));
+        return;
+      }
+      if (messageType === 1) {
+        const update = decoding.readVarUint8Array(decoder);
+        const updateDecoder = decoding.createDecoder(update);
+        const count = decoding.readVarUint(updateDecoder);
+        const clientIds = this.socketClients.get(socket) ?? new Set<number>();
+        for (let index = 0; index < count; index += 1) {
+          clientIds.add(decoding.readVarUint(updateDecoder));
+          decoding.readVarUint(updateDecoder);
+          decoding.readVarString(updateDecoder);
+        }
+        this.socketClients.set(socket, clientIds);
+        applyAwarenessUpdate(this.awareness, update, socket);
+        return;
+      }
+      throw new Error("Unsupported collaboration message.");
     } catch {
       socket.close(1003, "Invalid collaboration message");
     }
   }
 
   async webSocketClose(socket: WebSocket, code: number, reason: string): Promise<void> {
+    const clientIds = this.socketClients.get(socket);
+    if (clientIds?.size) removeAwarenessStates(this.awareness, [...clientIds], socket);
+    this.socketClients.delete(socket);
     try {
       if (code >= 1000 && code < 5000 && code !== 1005 && code !== 1006 && code !== 1015) socket.close(code, reason);
       else socket.close();
