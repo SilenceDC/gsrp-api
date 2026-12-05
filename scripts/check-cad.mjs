@@ -23,7 +23,11 @@ const requiredFeatures = [
   'data-view="activity"',
   'id="new-call-btn"',
   'id="map-preview"',
-  'id="incident-detail"'
+  'id="incident-detail"',
+  'id="map-image-select"',
+  'data-official-map',
+  '/api/v1/map-images',
+  'OFFICIAL ER:LC MAP'
 ];
 
 const missing = requiredFeatures.filter((feature) => !html.includes(feature));
