@@ -24,3 +24,5 @@ jobs:
         run: npm install
       - name: TypeScript validation
         run: npm run typecheck
+      - name: CAD demo validation
+        run: node scripts/check-cad.mjs
