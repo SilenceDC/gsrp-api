@@ -248,6 +248,36 @@ async function liveErlcData(env: Env): Promise<Response> {
   }
 }
 
+async function officialMapImage(): Promise<Response> {
+  try {
+    const upstream = await fetch("https://api.erlc.gg/maps/fall_blank.png", {
+      headers: { accept: "image/png,image/*;q=0.9,*/*;q=0.8" },
+      cf: { cacheTtl: 3600, cacheEverything: true }
+    });
+
+    if (!upstream.ok) {
+      return json({ ok: false, error: `ER:LC official map image returned HTTP ${upstream.status}.` }, 502);
+    }
+
+    const contentType = upstream.headers.get("content-type") || "";
+    if (!contentType.toLowerCase().includes("image/")) {
+      return json({ ok: false, error: "ER:LC did not return a valid map image." }, 502);
+    }
+
+    const headers = new Headers({
+      "content-type": contentType,
+      "cache-control": "public, max-age=3600, s-maxage=86400",
+      "x-content-type-options": "nosniff",
+      "access-control-allow-origin": "*"
+    });
+    const length = upstream.headers.get("content-length");
+    if (length) headers.set("content-length", length);
+    return new Response(upstream.body, { status: 200, headers });
+  } catch {
+    return json({ ok: false, error: "Could not contact ER:LC to retrieve the official map image." }, 502);
+  }
+}
+
 async function officialMapImages(): Promise<Response> {
   try {
     const upstream = await fetch("https://api.erlc.gg/maps", {
@@ -372,6 +402,10 @@ export default {
 
     if (request.method === "GET" && url.pathname === "/api/v1/map-images") {
       return officialMapImages();
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/v1/map-image") {
+      return officialMapImage();
     }
 
     if (request.method === "GET" && url.pathname === "/api/v1/status") {
