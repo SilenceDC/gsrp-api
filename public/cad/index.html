@@ -79,7 +79,7 @@ async function fetchRead(url,options={}){
  for(let attempt=0;attempt<2;attempt++){
   try{
    const response=await fetch(url,{...options,signal:AbortSignal.timeout(8000)});
-   if(attempt===0&&(response.status===429||response.status===502||response.status===503||response.status===504)){
+   if(attempt===0&&(response.status===408||response.status===429||response.status===500||response.status===502||response.status===503||response.status===504)){
     try{await response.body?.cancel();}catch{}
     await new Promise(resolve=>setTimeout(resolve,200));
     continue;
