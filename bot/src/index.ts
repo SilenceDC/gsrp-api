@@ -184,7 +184,11 @@ async function handleInteraction(interaction: Interaction, env: Env, ctx: Execut
   const discordId = interaction.member?.user?.id ?? interaction.user?.id;
   if (!discordId) return json(response("Could not identify your Discord account."));
   if (interaction.guild_id !== env.DISCORD_GUILD_ID) return json(response("Verification is only available in the GSRP test server."));
-  if (interaction.type === 2 && interaction.data?.name === "ping") {\n    const createdAt = Number((BigInt(interaction.id) >> 22n) + 1420070400000n);\n    return json(response(`Pong! Worker response: **${Math.max(0, Date.now() - createdAt)}ms**.`));\n  }\n  if (interaction.type === 2 && interaction.data?.name === "verify") {
+  if (interaction.type === 2 && interaction.data?.name === "ping") {
+    const createdAt = Number((BigInt(interaction.id) >> 22n) + 1420070400000n);
+    return json(response(`Pong! Worker response: **${Math.max(0, Date.now() - createdAt)}ms**.`));
+  }
+  if (interaction.type === 2 && interaction.data?.name === "verify") {
     if (interaction.channel_id !== env.DISCORD_VERIFY_CHANNEL_ID) {
       return json(response("Please use the verification channel to verify your account."));
     }
