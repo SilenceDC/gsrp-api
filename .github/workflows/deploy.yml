@@ -90,5 +90,7 @@ jobs:
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.DISCORD_BOT_TOKEN != '' }}
         run: printf '%s' "$DISCORD_BOT_TOKEN" | npx wrangler secret put DISCORD_BOT_TOKEN --name gsrp-discord-bot
       - name: Deploy Discord interactions Worker
-        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.DISCORD_PUBLIC_KEY != '' && env.DISCORD_BOT_TOKEN != '' }}
+        # Endpoint verification only needs the application's public key.
+        # The bot token is required later for REST actions such as role assignment.
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.DISCORD_PUBLIC_KEY != '' }}
         run: npx wrangler deploy --config bot/wrangler.jsonc
