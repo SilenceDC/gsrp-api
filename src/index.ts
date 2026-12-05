@@ -535,6 +535,7 @@ async function cadIncidents(request: Request, env: Env): Promise<Response> {
       if (!["low", "medium", "high"].includes(priority)) return json({ ok: false, error: "Choose a valid incident priority." }, 400);
       if (!CAD_BACKUP_TYPES.has(backupType)) return json({ ok: false, error: "Choose a valid backup type." }, 400);
       if (details.length > 180) return json({ ok: false, error: "Incident details must be 180 characters or fewer." }, 400);
+      if (!postalCode && !streetName) return json({ ok: false, error: "Enter a postal code or street name for the incident location." }, 400);
       if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 100 || y < 0 || y > 100) {
         return json({ ok: false, error: "Incident map position is invalid." }, 400);
       }
