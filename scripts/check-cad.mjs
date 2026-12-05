@@ -15,9 +15,14 @@ const required = [
   'data-view="players"',
   'data-view="calls"',
   '/api/v1/erlc/live',
-  '/api/v1/map-images',
+  '/api/v1/map-image',
   'OFFICIAL ER:LC MAP',
-  'setInterval(refresh,15000)'
+  'setInterval(refresh,15000)',
+  'function bindMap(',
+  'target.onwheel=e=>',
+  '/api/v1/cad/incidents',
+  'Mark resolved',
+  'loadMap();refresh();'
 ];
 const forbidden = [
   'DEMO ENVIRONMENT',
