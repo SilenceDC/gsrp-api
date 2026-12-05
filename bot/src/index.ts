@@ -14,6 +14,7 @@ interface Env {
   DISCORD_VERIFY_CHANNEL_ID: string;
   DISCORD_VERIFIED_ROLE_ID: string;
   ERLC_SERVER_KEY?: string;
+  DISCORD_ERLC_ALLOWED_ROLE_IDS?: string;
   TURSO_DATABASE_URL?: string;
   TURSO_AUTH_TOKEN?: string;
   VERIFY_SESSIONS: KVNamespace;
