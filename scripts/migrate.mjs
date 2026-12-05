@@ -1,6 +1,5 @@
 import { createClient } from "@libsql/client";
 import { readFile, readdir } from "node:fs/promises";
-import { join } from "node:path";
 
 const url = process.env.TURSO_DATABASE_URL;
 const authToken = process.env.TURSO_AUTH_TOKEN;
