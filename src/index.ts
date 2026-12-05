@@ -1,4 +1,5 @@
 import { CollaborativeDocument } from "./collaborative-document";
+import { authorizeDocumentCollaboration, handleGovernmentApi } from "./government";
 import { createClient } from "@libsql/client/web";
 
 interface KVNamespace {
@@ -19,6 +20,7 @@ interface Env {
   DISCORD_GUILD_ID?: string;
   DISCORD_VERIFIED_ROLE_ID?: string;
   SESSION_SECRET?: string;
+  PLATFORM_ADMIN_DISCORD_IDS?: string;
   ERLC_SERVER_KEY?: string;
   COLLABORATIVE_DOCUMENTS: {
     idFromName(name: string): unknown;
@@ -561,18 +563,9 @@ export default {
     if (request.headers.get("Upgrade")?.toLowerCase() === "websocket" && collaborationMatch) {
       const discordId = await readSession(request, env);
       if (!discordId) return json({ ok: false, error: "Sign in with Discord to edit government documents." }, 401);
-      if (!env.TURSO_DATABASE_URL || !env.TURSO_AUTH_TOKEN) return json({ ok: false, error: "Document storage is unavailable." }, 503);
-      const db = createClient({ url: env.TURSO_DATABASE_URL, authToken: env.TURSO_AUTH_TOKEN });
-      try {
-        const verified = await db.execute({
-          sql: "SELECT discord_id FROM verified_accounts WHERE discord_id = ? LIMIT 1",
-          args: [discordId]
-        });
-        if (!verified.rows.length) return json({ ok: false, error: "Verify your Roblox account before editing government documents." }, 403);
-      } catch {
-        return json({ ok: false, error: "Could not verify document access. Please retry." }, 503);
-      } finally { db.close(); }
       const documentId = collaborationMatch[1];
+      const permission = await authorizeDocumentCollaboration(env, discordId, documentId);
+      if (!permission.allowed) return json({ ok: false, error: permission.error }, permission.status);
       const id = env.COLLABORATIVE_DOCUMENTS.idFromName(documentId);
       const stub = env.COLLABORATIVE_DOCUMENTS.get(id);
       const headers = new Headers(request.headers);
@@ -580,6 +573,9 @@ export default {
       headers.set("x-gsrp-document", documentId);
       return stub.fetch(new Request(request, { headers }));
     }
+
+    const governmentResponse = await handleGovernmentApi(request, env, await readSession(request, env));
+    if (governmentResponse) return governmentResponse;
 
     if (request.method === "GET" && url.pathname === "/api/v1/cad/access") {
       const access = await openCadDatabase(request, env);
