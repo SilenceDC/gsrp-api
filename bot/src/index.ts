@@ -208,6 +208,48 @@ async function handleInteraction(interaction: Interaction, env: Env, ctx: Worker
     const createdAt = Number((BigInt(interaction.id) >> 22n) + 1420070400000n);
     return json(response(`Pong! Worker response: **${Math.max(0, Date.now() - createdAt)}ms**.`));
   }
+  if (interaction.type === 2 && interaction.data?.name === "unlink") {
+    if (!env.TURSO_DATABASE_URL || !env.TURSO_AUTH_TOKEN) {
+      return json(response("Account database is not configured."));
+    }
+    if (!env.DISCORD_BOT_TOKEN) {
+      return json(response("Discord role management is not configured."));
+    }
+    ctx.waitUntil((async () => {
+      const db = createClient({ url: env.TURSO_DATABASE_URL!, authToken: env.TURSO_AUTH_TOKEN! });
+      try {
+        await db.execute(`CREATE TABLE IF NOT EXISTS verified_accounts (
+          discord_id TEXT PRIMARY KEY,
+          roblox_user_id TEXT NOT NULL UNIQUE,
+          roblox_username TEXT NOT NULL,
+          verified_at TEXT NOT NULL
+        )`);
+        const linked = await db.execute({
+          sql: "SELECT roblox_username FROM verified_accounts WHERE discord_id = ?",
+          args: [discordId]
+        });
+        if (!linked.rows.length) {
+          await editOriginal(interaction, "Your Discord account does not currently have a linked Roblox account.");
+          return;
+        }
+        const roleResponse = await fetch(
+          `https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}/members/${discordId}/roles/${env.DISCORD_VERIFIED_ROLE_ID}`,
+          { method: "DELETE", headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}` } }
+        );
+        if (!roleResponse.ok && roleResponse.status !== 404) {
+          const detail = (await roleResponse.text()).slice(0, 180);
+          throw new Error(`Discord could not remove the Verified role (HTTP ${roleResponse.status}): ${detail}`);
+        }
+        await db.execute({ sql: "DELETE FROM verified_accounts WHERE discord_id = ?", args: [discordId] });
+        await editOriginal(interaction, `Successfully unlinked Roblox account @${String(linked.rows[0].roblox_username)}. Your Verified role has been removed.`);
+      } catch (error) {
+        await editOriginal(interaction, error instanceof Error ? error.message : "Could not unlink your account.");
+      } finally {
+        db.close();
+      }
+    })());
+    return json({ type: 5, data: { flags: 64 } });
+  }
   if (interaction.type === 2 && interaction.data?.name === "verify") {
     if (interaction.channel_id !== env.DISCORD_VERIFY_CHANNEL_ID) {
       return json(response("Please use the verification channel to verify your account."));
