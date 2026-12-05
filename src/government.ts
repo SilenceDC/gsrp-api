@@ -355,7 +355,7 @@ async function applicationForm(request: Request, db: Db, env: GovernmentEnv, dis
   const questions = raw.map((entry, index) => {
     const item = asObject(entry);
     return {
-      id: String(item.id ?? `question_${index + 1}`).slice(0, 50),
+      id: String(item.id ?? `question_${index + 1}`).slice(0, 50).replace(/[^a-zA-Z0-9_-]/g, "_"),
       label: String(item.label ?? "").trim().slice(0, 200),
       type: ["short_text", "long_text", "yes_no", "choice"].includes(String(item.type)) ? String(item.type) : "short_text",
       required: item.required === true,
@@ -531,6 +531,12 @@ async function createPersonnelAction(request: Request, db: Db, env: GovernmentEn
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     args: [recordId, agencyId, target, actionType, String(body.previousRank ?? "").slice(0, 80), String(body.newRank ?? "").slice(0, 80), reason, JSON.stringify(evidence), discordId, now()]
   });
+  if (actionType === "termination") {
+    await db.execute({
+      sql: "UPDATE agency_memberships SET membership_status = 'removed', updated_at = ? WHERE agency_id = ? AND user_id = ?",
+      args: [now(), agencyId, "discord:" + target]
+    });
+  }
   await audit(db, discordId, "personnel.action.created", "personnel_action", recordId, { agencyId, target, actionType });
   return response({ ok: true, id: recordId }, 201);
 }
@@ -740,12 +746,18 @@ async function handleAuthenticated(
 
   let match = pathname.match(/^\/api\/v1\/government\/agencies\/([A-Za-z0-9_-]{1,80})\/roles$/);
   if (match) return agencyRoles(request, db, env, discordId, match[1]);
+  match = pathname.match(/^\/api\/v1\/government\/agencies\/([A-Za-z0-9_-]{1,80})\/members\/([0-9]{17,20})$/);
+  if (match) return updateAgencyMember(request, db, env, discordId, match[1], match[2]);
   match = pathname.match(/^\/api\/v1\/government\/agencies\/([A-Za-z0-9_-]{1,80})\/members$/);
   if (match) return agencyMembers(request, db, env, discordId, match[1]);
   match = pathname.match(/^\/api\/v1\/government\/agencies\/([A-Za-z0-9_-]{1,80})\/application-form$/);
   if (match) return applicationForm(request, db, env, discordId, match[1]);
   match = pathname.match(/^\/api\/v1\/government\/agencies\/([A-Za-z0-9_-]{1,80})\/applications$/);
   if (match && request.method === "POST") return submitApplication(request, db, discordId, match[1]);
+  match = pathname.match(/^\/api\/v1\/government\/personnel\/records\/([A-Za-z0-9_-]{1,80})\/appeal$/);
+  if (match && request.method === "POST") return appealPersonnelAction(request, db, discordId, match[1]);
+  match = pathname.match(/^\/api\/v1\/government\/personnel\/records\/([A-Za-z0-9_-]{1,80})\/appeal\/review$/);
+  if (match && request.method === "PATCH") return reviewPersonnelAppeal(request, db, env, discordId, match[1]);
   match = pathname.match(/^\/api\/v1\/government\/agencies\/([A-Za-z0-9_-]{1,80})\/personnel$/);
   if (match) {
     if (request.method === "GET") return listPersonnel(request, db, env, discordId, match[1]);
@@ -753,6 +765,7 @@ async function handleAuthenticated(
     return response({ ok: false, error: "Method not allowed." }, 405);
   }
   if (pathname === "/api/v1/government/applications" && request.method === "GET") return listApplications(request, db, env, discordId);
+  if (pathname === "/api/v1/government/my-applications" && request.method === "GET") return listMyApplications(db, discordId);
   match = pathname.match(/^\/api\/v1\/government\/applications\/([A-Za-z0-9_-]{1,80})$/);
   if (match && request.method === "PATCH") return reviewApplication(request, db, env, discordId, match[1]);
   match = pathname.match(/^\/api\/v1\/government\/documents\/([A-Za-z0-9_-]{1,80})\/access$/);
