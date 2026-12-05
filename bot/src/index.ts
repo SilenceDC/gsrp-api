@@ -204,12 +204,11 @@ async function verifyRobloxOwnership(env: Env, sessionId: string, discordId: str
 
 type ErlcPayload = Record<string, unknown>;
 
-async function fetchErlc(path: string): Promise<ErlcPayload> {
-  const key = (globalThis as unknown as { __erlcKey?: string }).__erlcKey;
-  if (!key) throw new Error("ER:LC is not connected yet. The ERLC_SERVER_KEY secret has not been configured.");
+async function fetchErlc(path: string, serverKey: string): Promise<ErlcPayload> {
+  if (!serverKey) throw new Error("ER:LC is not connected yet. The ERLC_SERVER_KEY secret has not been configured.");
   const url = new URL(path, "https://api.erlc.gg");
   const upstream = await fetch(url, {
-    headers: { "server-key": key, accept: "application/json" }
+    headers: { "server-key": serverKey, accept: "application/json" }
   });
   if (!upstream.ok) {
     if (upstream.status === 401 || upstream.status === 403) throw new Error("ER:LC rejected the server key. Check that ERLC_SERVER_KEY is correct and has not been regenerated.");
@@ -236,7 +235,7 @@ function formatTimestamp(value: unknown): string {
 async function erlcCommandReply(name: string, env: Env): Promise<string> {
   if (!env.ERLC_SERVER_KEY) throw new Error("ER:LC is not connected yet. Add the ERLC_SERVER_KEY secret to the gsrp-discord-bot Worker.");
   if (name === "erlc-info") {
-    const data = await fetchErlc("/v2/server");
+    const data = await fetchErlc("/v2/server", env.ERLC_SERVER_KEY!);
     return [
       "**ER:LC Server Status**",
       `Server: **${cleanField(data.Name)}**`,
@@ -247,7 +246,7 @@ async function erlcCommandReply(name: string, env: Env): Promise<string> {
     ].join("\\n");
   }
   if (name === "erlc-players") {
-    const data = await fetchErlc("/v2/server?Players=true");
+    const data = await fetchErlc("/v2/server?Players=true", env.ERLC_SERVER_KEY!);
     const players = Array.isArray(data.Players) ? data.Players as Array<Record<string, unknown>> : [];
     if (!players.length) return "**ER:LC Players**\\nNo players are currently listed in the server.";
     const lines = players.slice(0, 20).map((player) =>
@@ -263,7 +262,7 @@ async function erlcCommandReply(name: string, env: Env): Promise<string> {
   };
   const config = logConfig[name];
   if (config) {
-    const data = await fetchErlc(config.path);
+    const data = await fetchErlc(config.path, env.ERLC_SERVER_KEY!);
     const entries = Array.isArray(data[config.key]) ? data[config.key] as Array<Record<string, unknown>> : [];
     if (!entries.length) return `**ER:LC ${config.title}**\\nNo entries were returned.`;
     const lines = entries.slice(0, 8).map((entry) => {
@@ -278,7 +277,7 @@ async function erlcCommandReply(name: string, env: Env): Promise<string> {
     return `**ER:LC ${config.title} — latest ${Math.min(entries.length, 8)}**\\n${lines.join("\\n")}`.slice(0, 1900);
   }
   if (name === "erlc-bans") {
-    const data = await fetchErlc("/v1/server/bans");
+    const data = await fetchErlc("/v1/server/bans", env.ERLC_SERVER_KEY!);
     const values = Array.isArray(data) ? data : Object.values(data).find(Array.isArray) as unknown[] | undefined;
     const bans = Array.isArray(values) ? values as Array<Record<string, unknown>> : [];
     if (!bans.length) return "**ER:LC Ban List**\\nNo bans were returned.";
