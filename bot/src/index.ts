@@ -279,10 +279,9 @@ async function erlcCommandReply(name: string, env: Env): Promise<string> {
   }
   if (name === "erlc-bans") {
     const data = await fetchErlc("/v1/server/bans", env.ERLC_SERVER_KEY!);
-    const values = Array.isArray(data) ? data : Object.values(data).find(Array.isArray) as unknown[] | undefined;
-    const bans = Array.isArray(values) ? values as Array<Record<string, unknown>> : [];
-    if (!bans.length) return "**ER:LC Ban List**\nNo bans were returned.";
-    return `**ER:LC Ban List — ${bans.length} entries**\n${bans.slice(0, 15).map((ban) => `• ${cleanField(ban.Username ?? ban.Player ?? ban.Name)} (${cleanField(ban.UserId ?? ban.Id)})`).join("\n")}`.slice(0, 1900);
+    const bans = Object.entries(data);
+    if (!bans.length) return "**ER:LC Ban List**\nNo bans were returned."; 
+    return `**ER:LC Ban List — ${bans.length} entries**\n${bans.slice(0, 20).map(([playerId, username]) => `• ${cleanField(username)} (${cleanField(playerId)})`).join("\n")}`.slice(0, 1900);
   }
   throw new Error("Unknown ER:LC command.");
 }
