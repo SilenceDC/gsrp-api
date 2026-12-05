@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 
 const html = await readFile(new URL("../public/cad/index.html", import.meta.url), "utf8");
+const api = await readFile(new URL("../src/index.ts", import.meta.url), "utf8");
 const scriptBlocks = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
 
 if (scriptBlocks.length === 0) throw new Error("CAD page does not contain its application script.");
@@ -16,7 +17,6 @@ const required = [
   'data-view="calls"',
   '/api/v1/erlc/live',
   '/api/v1/map-image',
-  'snow_postals.png',
   'OFFICIAL ER:LC MAP',
   'setInterval(refresh,15000)',
   'function bindMap(',
@@ -43,6 +43,7 @@ const forbidden = [
   'Atlanta Police'
 ];
 const missing = required.filter(value => !html.includes(value));
+if (!api.includes("https://api.erlc.gg/maps/snow_postals.png")) missing.push("API uses official snow_postals.png");
 const present = forbidden.filter(value => html.includes(value));
 if (missing.length) throw new Error("CAD is missing required live features: " + missing.join(", "));
 if (present.length) throw new Error("CAD still contains removed demo/selector content: " + present.join(", "));
