@@ -147,9 +147,15 @@ async function verifyRobloxOwnership(env: Env, sessionId: string, discordId: str
     if (existing.rows.length) {
       const row = existing.rows[0];
       if (String(row.discord_id) === discordId && String(row.roblox_user_id) === String(account.id)) {
+        if (!env.DISCORD_BOT_TOKEN) throw new Error("Discord role assignment is not configured.");
+        const existingRole = await fetch(
+          `https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}/members/${discordId}/roles/${env.DISCORD_VERIFIED_ROLE_ID}`,
+          { method: "PUT", headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}` } }
+        );
+        if (!existingRole.ok) throw new Error("Your account is linked, but Discord could not assign the Verified role. Please contact staff.");
         await env.VERIFY_SESSIONS.delete(key);
         await env.VERIFY_SESSIONS.delete(`verify-code:${sessionId}`);
-        return "This Discord and Roblox account are already linked.";
+        return "Your Discord and Roblox accounts are already linked. The Verified role is now assigned.";
       }
       throw new Error("That Discord or Roblox account is already linked to a different account.");
     }
