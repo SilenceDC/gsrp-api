@@ -63,4 +63,16 @@ Government administration endpoints require a Discord website session and a veri
 
 Set the GitHub Actions secret `PLATFORM_ADMIN_DISCORD_IDS` to a comma-separated allow-list of trusted Discord user IDs. This is the bootstrap permission for creating agencies and government-wide records; do not use a public or shared value. The platform does not grant administrator access merely because someone has verified a Roblox account.
 
-The collaboration WebSocket is restricted to an existing government document and the relevant agency's `documents.edit` permission. A browser editor and public legislation pages are still required before these APIs are a complete end-user feature.
+The government portal is served at `/government/`. It includes an overview, legislation library, agency/role management, application configuration and submission/review, personnel actions and appeals, and a document editor. Published public documents can be read without signing in. Editing, approval, publishing, agency management, application review and personnel actions require a Discord session, a verified Roblox account, and the relevant platform/agency permissions.
+
+The document editor uses Yjs over a Cloudflare Durable Object WebSocket. Document updates are persisted in the Durable Object's SQLite storage and restored after a restart; the UI currently provides shared plain-text editing, autosave, participant presence, comments and version restore. It is not a rich-text Google Docs replacement and does not yet draw individual text cursors.
+
+Run `npm run migrate` to apply the SQL migrations. CI runs both migrations against a clean temporary SQLite database before accepting changes. The deployment workflow refuses to deploy the government API if the Turso URL/token or `PLATFORM_ADMIN_DISCORD_IDS` secret is missing. Set the latter to one or more trusted Discord user IDs, comma-separated, to bootstrap the first platform administrators. The signed-in Discord ID is included in `GET /api/v1/me`.
+
+### CAD map and incident locations
+
+The CAD uses the official `https://api.erlc.gg/maps/snow_postals.png` image and the documented coordinate axes: (0, 0) at the map centre, positive X to the right, and positive Z down. The documentation's image-size statement is 3121×3121, but a direct read of the current upstream PNG returns 5355×5355; CI measures the live PNG header and checks the configured source. The current world-scale value is calibrated using ER:LC's documented sample (-420, 275) / postal 403 / Independence Parkway. ER:LC's docs do not specify a world-unit-to-pixel multiplier, so the scale still needs verification against another real in-game coordinate and its map location before claiming the map calibration is final.
+
+CAD incident creation requires a street name or postal code as a readable location reference, and stores the clicked map percentage plus the derived world X/Z values. Background polling pauses when the browser tab is hidden, and the live data, incidents and access checks use reduced intervals and bounded transient-error retries.
+
+The production service has not yet been deployed from this branch. A 24-hour endurance test and validation against a second live player-location sample are still outstanding.
