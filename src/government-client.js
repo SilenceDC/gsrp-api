@@ -265,8 +265,30 @@ async function loadAgencyDetails() {
       '<option value="' + esc(role.id) + '">' + esc(role.name) + "</option>"
     ).join("");
     $("agency-members").innerHTML = members.members.length ? members.members.map((member) =>
-      '<div class="record-row"><div><strong>' + esc(member.callsign || member.badge_number || member.user_id) + '</strong><small>' + esc(member.role_name || "No role") + " · " + esc(member.membership_status) + '</small></div><span class="meta">' + esc(member.user_id) + "</span></div>"
+      '<div class="record-row member-row"><div><strong>' + esc(member.callsign || member.badge_number || member.discord_id) + '</strong><small>' + esc(member.role_name || "No role") + " · " + esc(member.membership_status) + '</small><small>' + esc(member.discord_id) + '</small>' +
+      '<div class="inline-actions"><select class="field" data-member-role="' + esc(member.discord_id) + '">' + roles.roles.map(role => '<option value="' + esc(role.id) + '"' + (String(role.id) === String(member.role_id) ? " selected" : "") + '>' + esc(role.name) + '</option>').join("") + '</select>' +
+      '<button class="button button-small" data-member-save="' + esc(member.discord_id) + '">Save</button><button class="button button-small" data-member-remove="' + esc(member.discord_id) + '">Remove</button></div></div></div>'
     ).join("") : '<div class="empty-state">No agency members returned.</div>';
+    $("agency-members").querySelectorAll("[data-member-save]").forEach(button => button.addEventListener("click", async () => {
+      const discordId = button.dataset.memberSave;
+      const roleId = $("agency-members").querySelector('[data-member-role="' + discordId + '"]').value;
+      try {
+        await api("/api/v1/government/agencies/" + encodeURIComponent(agencyId) + "/members/" + encodeURIComponent(discordId), {
+          method: "PATCH", body: json({ roleId, membershipStatus: "active" })
+        });
+        notify("Agency role updated.", "success");
+        await loadAgencyDetails();
+      } catch (error) { notify(error.message, "error"); }
+    }));
+    $("agency-members").querySelectorAll("[data-member-remove]").forEach(button => button.addEventListener("click", async () => {
+      const discordId = button.dataset.memberRemove;
+      if (!confirm("Remove this official from the agency?")) return;
+      try {
+        await api("/api/v1/government/agencies/" + encodeURIComponent(agencyId) + "/members/" + encodeURIComponent(discordId), { method: "DELETE" });
+        notify("Agency membership removed.", "success");
+        await loadAgencyDetails();
+      } catch (error) { notify(error.message, "error"); }
+    }));
   } catch (error) {
     $("agency-roles").innerHTML = '<div class="empty-state">' + esc(error.message) + "</div>";
     $("agency-members").innerHTML = '<div class="empty-state">' + esc(error.message) + "</div>";
