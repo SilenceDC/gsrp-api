@@ -94,7 +94,12 @@ CREATE TABLE IF NOT EXISTS agency_personnel_actions (
   created_by_discord_id TEXT NOT NULL,
   created_at TEXT NOT NULL,
   appeal_status TEXT NOT NULL DEFAULT 'not_appealed'
-    CHECK (appeal_status IN ('not_appealed', 'pending', 'upheld', 'overturned'))
+    CHECK (appeal_status IN ('not_appealed', 'pending', 'upheld', 'overturned')),
+  appeal_note TEXT NOT NULL DEFAULT '',
+  appealed_at TEXT,
+  appeal_reviewed_by TEXT,
+  appeal_review_note TEXT NOT NULL DEFAULT '',
+  appeal_reviewed_at TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_gov_documents_agency_status
