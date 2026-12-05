@@ -217,8 +217,8 @@ async function handleInteraction(interaction: Interaction, env: Env, ctx: Execut
         await fetch(`https://discord.com/api/v10/webhooks/${interaction.application_id}/${interaction.token}/messages/@original`, {
           method: "PATCH", headers: { "content-type": "application/json" },
           body: JSON.stringify({
-            content: `**Step 1:** Open [your Roblox profile](${session.profileUrl}).\\n**Step 2:** Temporarily paste this exact code into your profile description:\\n\\n` +
-              `\`${session.code}\`\\n\\n**Step 3:** Save your Roblox profile, then click **I've added the code** below. This code expires in 10 minutes.\\n\\nDo not share this code with anyone.`,
+            content: `**Step 1:** Open [your Roblox profile](${session.profileUrl}).\n**Step 2:** Temporarily paste this exact code into your profile description:\n\n` +
+              `\`${session.code}\`\n\n**Step 3:** Save your Roblox profile, then click **I've added the code** below. This code expires in 10 minutes.\n\nDo not share this code with anyone.`,
             components: [{ type: 1, components: [{ type: 2, style: 3, label: "I've added the code", custom_id: `verify:check:${session.sessionId}` }] }]
           })
         });
