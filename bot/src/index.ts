@@ -34,6 +34,8 @@ type Interaction = {
   };
 };
 
+type WorkerExecutionContext = { waitUntil(promise: Promise<unknown>): void };
+
 type VerificationSession = {
   discordId: string;
   username: string;
