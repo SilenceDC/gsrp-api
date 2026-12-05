@@ -249,7 +249,8 @@ async function liveErlcData(env: Env): Promise<Response> {
   const cacheKey = new Request("https://gsrp-cache.internal/api/v1/erlc/live");
   try {
     try {
-      const cached = await caches.default.match(cacheKey);
+      const edgeCache = (caches as unknown as { default: Cache }).default;
+      const cached = await edgeCache.match(cacheKey);
       if (cached) return cached;
     } catch {
       // The live feed continues without edge caching if Cache API is unavailable.
@@ -307,7 +308,10 @@ async function liveErlcData(env: Env): Promise<Response> {
         "x-content-type-options": "nosniff"
       }
     });
-    try { await caches.default.put(cacheKey, cachedResponse.clone()); } catch {}
+    try {
+      const edgeCache = (caches as unknown as { default: Cache }).default;
+      await edgeCache.put(cacheKey, cachedResponse.clone());
+    } catch {}
     return cachedResponse;
   } catch {
     return json({ ok: false, error: "Could not contact ER:LC. The CAD will retry automatically." }, 502);
