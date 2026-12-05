@@ -375,21 +375,25 @@ async function openCadDatabase(request: Request, env: Env): Promise<
       db.close();
       return { ok: false, response: json({ ok: false, error: "Verify your Roblox account before accessing shared CAD incidents." }, 403) };
     }
-    await db.execute(`CREATE TABLE IF NOT EXISTS cad_incidents (
-      id TEXT PRIMARY KEY,
-      title TEXT NOT NULL,
-      priority TEXT NOT NULL CHECK (priority IN ('low', 'medium', 'high')),
-      backup_required INTEGER NOT NULL DEFAULT 0,
-      backup_type TEXT NOT NULL,
-      details TEXT NOT NULL DEFAULT '',
-      map_x REAL NOT NULL,
-      map_y REAL NOT NULL,
-      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
-      created_by TEXT NOT NULL,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    )`);
-    await db.execute("CREATE INDEX IF NOT EXISTS idx_cad_incidents_status_created ON cad_incidents(status, created_at DESC)");
+    const schemaReady = await env.VERIFY_SESSIONS.get("cad-incidents-schema-v1");
+    if (!schemaReady) {
+      await db.execute(`CREATE TABLE IF NOT EXISTS cad_incidents (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        priority TEXT NOT NULL CHECK (priority IN ('low', 'medium', 'high')),
+        backup_required INTEGER NOT NULL DEFAULT 0,
+        backup_type TEXT NOT NULL,
+        details TEXT NOT NULL DEFAULT '',
+        map_x REAL NOT NULL,
+        map_y REAL NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )`);
+      await db.execute("CREATE INDEX IF NOT EXISTS idx_cad_incidents_status_created ON cad_incidents(status, created_at DESC)");
+      await env.VERIFY_SESSIONS.put("cad-incidents-schema-v1", "ready");
+    }
     return { ok: true, discordId, db };
   } catch (error) {
     db.close();
