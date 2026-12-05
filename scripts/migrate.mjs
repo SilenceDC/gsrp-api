@@ -39,18 +39,14 @@ try {
     const sql = await readFile(new URL(file, directory), "utf8");
     console.log(`Applying migration ${version}: ${file}`);
 
-    await client.execute("BEGIN IMMEDIATE");
-    try {
-      await client.executeMultiple(sql);
-      await client.execute({
-        sql: "INSERT INTO schema_migrations (version) VALUES (?)",
-        args: [version]
-      });
-      await client.execute("COMMIT");
-    } catch (error) {
-      await client.execute("ROLLBACK");
-      throw error;
-    }
+    // CREATE TABLE/INDEX statements use IF NOT EXISTS so a partially
+    // completed run can safely be retried. executeMultiple manages its own
+    // statement batch; do not wrap it in a separate transaction here.
+    await client.executeMultiple(sql);
+    await client.execute({
+      sql: "INSERT INTO schema_migrations (version) VALUES (?)",
+      args: [version]
+    });
   }
 
   const applied = await client.execute(
