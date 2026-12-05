@@ -48,13 +48,32 @@ async function api(path, options = {}) {
   const headers = new Headers(options.headers || {});
   if (options.body && !headers.has("content-type")) headers.set("content-type", "application/json");
   headers.set("accept", "application/json");
-  const response = await fetch(path, {
-    credentials: "same-origin",
-    cache: "no-store",
-    ...options,
-    headers,
-    signal: options.signal || AbortSignal.timeout(15000)
-  });
+  const method = String(options.method || "GET").toUpperCase();
+  let response;
+  let lastError;
+  for (let attempt = 0; attempt < (method === "GET" ? 2 : 1); attempt += 1) {
+    try {
+      response = await fetch(path, {
+        credentials: "same-origin",
+        cache: "no-store",
+        ...options,
+        headers,
+        signal: options.signal || AbortSignal.timeout(10000)
+      });
+      if (method === "GET" && attempt === 0 &&
+          [408, 429, 500, 502, 503, 504].includes(response.status)) {
+        try { await response.body?.cancel(); } catch {}
+        await new Promise(resolve => setTimeout(resolve, 200));
+        continue;
+      }
+      break;
+    } catch (error) {
+      lastError = error;
+      if (method !== "GET" || attempt > 0) throw error;
+      await new Promise(resolve => setTimeout(resolve, 150));
+    }
+  }
+  if (!response) throw lastError || new Error("The API request failed.");
   let payload = {};
   try { payload = await response.json(); } catch {}
   if (!response.ok || payload.ok === false) {
