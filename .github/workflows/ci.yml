@@ -22,6 +22,8 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install
+      - name: SQL migration smoke test
+        run: node scripts/check-migrations.mjs
       - name: Build government portal
         run: npm run build
       - name: TypeScript validation
