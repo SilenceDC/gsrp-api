@@ -1,9 +1,23 @@
 import { createClient } from "@libsql/client/web";
 
+interface KVNamespace {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
+  delete(key: string): Promise<void>;
+}
+
 interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
   TURSO_DATABASE_URL?: string;
   TURSO_AUTH_TOKEN?: string;
+  VERIFY_SESSIONS: KVNamespace;
+  DISCORD_CLIENT_ID?: string;
+  DISCORD_CLIENT_SECRET?: string;
+  DISCORD_REDIRECT_URI?: string;
+  DISCORD_BOT_TOKEN?: string;
+  DISCORD_GUILD_ID?: string;
+  DISCORD_VERIFIED_ROLE_ID?: string;
+  SESSION_SECRET?: string;
 }
 
 const json = (data: unknown, status = 200): Response =>
