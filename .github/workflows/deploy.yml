@@ -39,6 +39,8 @@ jobs:
       - run: npm install
       - run: npm run build
       - run: npm run typecheck
+      - run: node scripts/check-cad.mjs
+      - run: node scripts/check-map.mjs
 
   deploy:
     if: github.event_name != 'pull_request'
@@ -69,6 +71,10 @@ jobs:
         run: npm run build
       - name: TypeScript validation
         run: npm run typecheck
+      - name: CAD live integration validation
+        run: node scripts/check-cad.mjs
+      - name: Official ER:LC map validation
+        run: node scripts/check-map.mjs
       - name: Report deployment configuration
         run: |
           if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
