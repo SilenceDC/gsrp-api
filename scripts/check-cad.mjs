@@ -1,38 +1,39 @@
 import { readFile } from "node:fs/promises";
 
 const html = await readFile(new URL("../public/cad/index.html", import.meta.url), "utf8");
-const scriptBlocks = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
+const scriptBlocks = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)];
 
-if (scriptBlocks.length === 0) {
-  throw new Error("CAD page does not contain its application script.");
-}
-
+if (scriptBlocks.length === 0) throw new Error("CAD page does not contain its application script.");
 for (const [index, match] of scriptBlocks.entries()) {
-  // Compile without executing browser code; this catches JavaScript syntax errors.
   new Function(match[1]);
-  console.log(`CAD script block ${index + 1}: syntax OK`);
+  console.log("CAD script block " + (index + 1) + ": syntax OK");
 }
 
-const requiredFeatures = [
+const required = [
   'data-view="overview"',
   'data-view="map"',
+  'data-view="players"',
   'data-view="calls"',
-  'data-view="units"',
-  'data-view="personnel"',
-  'data-view="agencies"',
-  'data-view="activity"',
-  'id="new-call-btn"',
-  'id="map-preview"',
-  'id="incident-detail"',
-  'id="map-image-select"',
-  'data-official-map',
+  '/api/v1/erlc/live',
   '/api/v1/map-images',
-  'OFFICIAL ER:LC MAP'
+  'OFFICIAL ER:LC MAP',
+  'setInterval(refresh,15000)'
 ];
-
-const missing = requiredFeatures.filter((feature) => !html.includes(feature));
-if (missing.length > 0) {
-  throw new Error(`CAD page is missing required demo features: ${missing.join(", ")}`);
-}
-
-console.log("CAD demo structure check passed.");
+const forbidden = [
+  'DEMO ENVIRONMENT',
+  'DEMO MODE',
+  'DEMONSTRATION BUILD',
+  'map-image-select',
+  'selectedOfficialMap',
+  'DEMO ADMINISTRATOR',
+  'Illustrative',
+  'illustrative',
+  'sample records',
+  'Georgia State Patrol',
+  'Atlanta Police'
+];
+const missing = required.filter(value => !html.includes(value));
+const present = forbidden.filter(value => html.includes(value));
+if (missing.length) throw new Error("CAD is missing required live features: " + missing.join(", "));
+if (present.length) throw new Error("CAD still contains removed demo/selector content: " + present.join(", "));
+console.log("GSRP live CAD checks passed.");
