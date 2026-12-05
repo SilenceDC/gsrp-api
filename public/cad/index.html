@@ -14,13 +14,15 @@
 .nav-label{color:#647a95;font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;padding:0 12px;margin:0 0 8px}.nav{display:grid;gap:5px}.nav button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:transparent;color:#9eb0c5;padding:11px 12px;border-radius:9px;text-align:left;font-size:13px;font-weight:600}.nav button:hover{background:#17273a;color:#fff}.nav button.active{background:#183352;color:#eaf5ff;box-shadow:inset 3px 0 #62b1ff}.nav svg{width:17px;height:17px}
 .side-note{margin-top:auto;border-top:1px solid var(--line);padding:14px 10px;color:#8195ad;font-size:10px;line-height:1.6}
 main{min-width:0}.topbar{height:70px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 28px;background:#0d1726e8;position:sticky;top:0;z-index:5;backdrop-filter:blur(16px)}.crumb{font-size:12px;color:var(--muted)}.crumb b{color:#eaf1f8}.top-actions{display:flex;align-items:center;gap:12px}.connection{display:flex;align-items:center;gap:8px;font-size:10px;font-weight:800;letter-spacing:.08em;color:#a8b8ca}.live-dot{height:7px;width:7px;background:#7890ab;border-radius:50%}.connection.online .live-dot{background:#4ed5a3;box-shadow:0 0 0 4px #4ed5a320}.connection.error .live-dot{background:#f47777}
+.cad-auth{border:1px solid #37618b;background:#173351;color:#d9ecff;border-radius:7px;padding:8px 11px;font-size:10px;font-weight:800;white-space:nowrap}.cad-auth:hover{background:#21476d}.cad-access-label{font-size:9px;color:#8da0b8;font-weight:800;letter-spacing:.07em;white-space:nowrap}.cad-access-label.ready{color:#42c99a}.cad-access-label.error{color:#f4bd61}
+
 .content{padding:25px 28px 38px;max-width:1800px;margin:auto}.page-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;margin-bottom:20px}.eyebrow{font-size:10px;color:#7f9bb9;letter-spacing:.18em;text-transform:uppercase;font-weight:800;margin-bottom:7px}.page-heading h1{font:800 25px Manrope,sans-serif;margin:0;letter-spacing:-.03em}.page-heading p{margin:6px 0 0;color:var(--muted);font-size:12px}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin-bottom:16px}.stat{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:15px 16px;min-width:0}.stat-label{color:#8fa4bd;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}.stat-value{font:800 25px Manrope,sans-serif;margin:10px 0 3px}.stat-foot{font-size:10px;color:#8195ad}
 .workspace-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,.85fr);gap:15px;align-items:start}.stack{display:grid;gap:15px;min-width:0}.panel{background:var(--panel);border:1px solid var(--line);border-radius:11px;min-width:0;overflow:hidden}.panel-head{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px}.panel-title{font:700 12px Manrope,sans-serif}.panel-sub{font-size:10px;color:var(--muted);margin-top:4px}.panel-tools{display:flex;align-items:center;gap:7px}.pill{display:inline-flex;align-items:center;border-radius:20px;padding:4px 8px;font-size:8px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;border:1px solid #315b80;background:#1b3653;color:#92c7ff}
 .map-frame{height:390px;position:relative;background:#0d1823;overflow:hidden}.map-stage{position:absolute;height:100%;aspect-ratio:1/1;left:50%;top:0;transform:translateX(-50%);background:#152633;overflow:hidden;border-left:1px solid #263d4f;border-right:1px solid #263d4f}.official-map-image{width:100%;height:100%;display:block;object-fit:contain;user-select:none;pointer-events:none}.map-markers{position:absolute;inset:0}.player-marker{position:absolute;transform:translate(-50%,-50%);width:12px;height:12px;border-radius:50%;border:2px solid #e8f4ff;box-shadow:0 1px 7px #000b;cursor:pointer}.player-marker.police{background:#5ca7ff}.player-marker.sheriff{background:#f4bd61}.player-marker.fire{background:#f47777}.player-marker.ems{background:#42c99a}.player-marker.other{background:#b49aff}.call-marker{position:absolute;transform:translate(-50%,-50%);width:18px;height:18px;border:2px solid #fff;background:#f47777;border-radius:5px;box-shadow:0 2px 8px #000b}.map-overlay{position:absolute;left:10px;top:10px;display:flex;gap:7px}.map-tag{background:#0d1a2bdc;border:1px solid #314961;color:#c5d5e5;padding:6px 9px;border-radius:6px;font-size:9px;font-weight:700;letter-spacing:.08em}.map-legend{position:absolute;right:10px;bottom:10px;background:#0d1a2be8;border:1px solid #314961;padding:9px 11px;border-radius:8px;display:grid;gap:7px;font-size:9px;color:#aebfd0}.legend-row{display:flex;align-items:center;gap:7px}.legend-dot{width:7px;height:7px;border-radius:50%;display:inline-block}.map-state{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:#b8c8d8;font-size:11px;background:#142332e8}
-.map-frame{touch-action:none;cursor:grab}.map-frame.dragging{cursor:grabbing}.map-stage{will-change:transform;transform-origin:center center}
+.map-frame{touch-action:none;cursor:grab;overscroll-behavior:contain}.map-frame.dragging{cursor:grabbing}.map-stage{will-change:transform;transform-origin:center center}
 .map-controls{position:absolute;right:10px;top:10px;z-index:3;display:flex;gap:5px}.map-controls button,.map-place-btn{border:1px solid #38516d;background:#102239ed;color:#eaf1f8;border-radius:7px;padding:7px 10px;font-size:11px;font-weight:700}.map-controls button:hover,.map-place-btn:hover{background:#1b3c5e}.map-place-btn.active{background:#7b342f;border-color:#c96d63}.incident-marker{position:absolute;transform:translate(-50%,-50%);width:21px;height:21px;border-radius:50%;border:2px solid white;box-shadow:0 2px 9px #000c;display:grid;place-items:center;color:#fff;font-size:11px;font-weight:900;background:#e05252;z-index:2}.incident-marker.high{background:#e05252}.incident-marker.medium{background:#e49b38}.incident-marker.low{background:#4f9bd9}
-.incident-list{display:grid;gap:8px;padding:12px}.incident-row{border:1px solid var(--line);border-radius:8px;background:#101d2d;padding:10px 12px;display:flex;justify-content:space-between;gap:12px;align-items:center}.incident-row strong{font-size:11px}.incident-row small{display:block;color:#9aadc2;font-size:10px;margin-top:4px}.incident-badges{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}.incident-badge{font-size:8px;font-weight:800;border-radius:5px;padding:4px 6px;background:#263a51;color:#d9e8f7;text-transform:uppercase}
+.incident-list{display:grid;gap:8px;padding:12px}.incident-row{border:1px solid var(--line);border-radius:8px;background:#101d2d;padding:10px 12px;display:flex;justify-content:space-between;gap:12px;align-items:center}.incident-row strong{font-size:11px}.incident-row small{display:block;color:#9aadc2;font-size:10px;margin-top:4px}.incident-badges{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}.incident-badge{font-size:8px;font-weight:800;border-radius:5px;padding:4px 6px;background:#263a51;color:#d9e8f7;text-transform:uppercase}.incident-badge.high{background:#5b292e;color:#ffc1c1}.incident-badge.resolved{background:#1e493e;color:#a6ead0}.incident-row button{border:1px solid #34516d;background:#172b42;color:#dbeafa;border-radius:6px;padding:6px 8px;font-size:9px;font-weight:700}.incident-row button:hover{background:#244465}
 .modal-backdrop{position:fixed;inset:0;background:#050b14d9;z-index:20;display:none;place-items:center;padding:16px}.modal-backdrop.open{display:grid}.incident-modal{width:min(520px,100%);background:#111c2c;border:1px solid #344a63;border-radius:13px;padding:19px;box-shadow:0 20px 70px #0009}.incident-modal h2{font:800 18px Manrope,sans-serif;margin:0 0 5px}.incident-modal p{font-size:11px;color:var(--muted);margin:0 0 15px}.incident-form{display:grid;grid-template-columns:1fr 1fr;gap:11px}.incident-form label{display:grid;gap:5px;font-size:10px;color:#a9bbce;font-weight:700}.incident-form label.full{grid-column:1/-1}.incident-form input,.incident-form select,.incident-form textarea{width:100%;background:#0b1726;border:1px solid #2d435d;color:var(--text);border-radius:7px;padding:9px;font:inherit;font-size:11px}.incident-form textarea{min-height:65px;resize:vertical}.incident-form .checkline{display:flex;align-items:center;gap:8px}.incident-form .checkline input{width:auto}.incident-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:15px}.incident-actions button{border:1px solid #344a63;border-radius:7px;padding:9px 13px;background:#17283d;color:var(--text);font-size:11px;font-weight:700}.incident-actions button.primary{background:#2865a0;border-color:#397dbb}
 
 .list{display:grid}.list-item{padding:12px 14px;border-bottom:1px solid #203149;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}.list-item:last-child{border-bottom:0}.list-item strong{font-size:11px;display:block}.list-item small{display:block;font-size:10px;color:#8da2ba;margin-top:4px}.list-meta{text-align:right;font-size:9px;color:#91a5bd}.empty{padding:28px;text-align:center;color:#8da1b7;font-size:11px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th{text-align:left;color:#7187a1;font-size:8px;letter-spacing:.13em;text-transform:uppercase;font-weight:800;padding:11px 14px;background:#121f30;border-bottom:1px solid var(--line)}td{font-size:10px;color:#c3d0df;padding:11px 14px;border-bottom:1px solid #203149}tbody tr:last-child td{border-bottom:0}.player-name{font-weight:700;color:#e6f2ff}.muted{color:#8398b0}
@@ -43,7 +45,7 @@ main{min-width:0}.topbar{height:70px;border-bottom:1px solid var(--line);display
  <div class="side-note">Connected to the GSRP ER:LC private server API.</div>
 </aside>
 <main>
-<header class="topbar"><div class="crumb">Georgia State Roleplay <span style="color:#536b85"> / </span><b id="crumb-current">Overview</b></div><div class="top-actions"><div class="connection" id="connection"><i class="live-dot"></i><span id="connection-label">CONNECTING TO ER:LC</span></div></div></header>
+<header class="topbar"><div class="crumb">Georgia State Roleplay <span style="color:#536b85"> / </span><b id="crumb-current">Overview</b></div><div class="top-actions"><span class="cad-access-label" id="cad-access-label">INCIDENT SYNC OFFLINE</span><a class="cad-auth" id="cad-auth" href="/auth/discord?next=%2Fcad%2F">Sign in with Discord</a><div class="connection" id="connection"><i class="live-dot"></i><span id="connection-label">CONNECTING TO ER:LC</span></div></div></header>
 <div class="content">
  <div class="page-heading"><div><div class="eyebrow">Georgia • Statewide operations</div><h1 id="page-title">Government overview</h1><p id="page-description">Live server activity and field positions.</p></div><input class="search" id="search" placeholder="Search players and calls..." autocomplete="off"></div>
  <section class="section-view active" id="view-overview">
@@ -69,11 +71,30 @@ main{min-width:0}.topbar{height:70px;border-bottom:1px solid var(--line);display
 (function(){
 "use strict";
 const $=id=>document.getElementById(id);
-const state={server:null,players:[],calls:[],mapUrl:"",lastSuccess:0,loading:false,incidents:[],zoom:1,panX:0,panY:0,placingIncident:false,pendingIncidentPoint:null};
-try{state.incidents=JSON.parse(localStorage.getItem("gsrp_cad_incidents")||"[]");if(!Array.isArray(state.incidents))state.incidents=[];}catch{state.incidents=[];}
+const state={server:null,players:[],calls:[],mapUrl:"",lastSuccess:0,loading:false,incidents:[],zoom:1,panX:0,panY:0,placingIncident:false,pendingIncidentPoint:null,cadAccess:false};
 const pageInfo={overview:["Overview","Government overview","Live server activity and field positions."],map:["Live Map","Live operations map","Live player positions and emergency-call locations."],players:["Players","Live player roster","Players currently connected to the ER:LC server."],calls:["Emergency Calls","Live emergency calls","Emergency calls currently active in ER:LC."]};
 function esc(value){return String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));}
 function setConnection(status,label){$("connection").className="connection "+status;$("connection-label").textContent=label;}
+function setCadAccess(status,message){
+ const label=$("cad-access-label"),link=$("cad-auth");
+ label.className="cad-access-label "+(status==="ready"?"ready":status==="error"?"error":"");
+ label.textContent=message;
+ link.style.display=status==="ready"?"none":"inline-flex";
+ if(status==="unverified"){link.href="/verify/";link.textContent="Complete Roblox verification";}
+ else{link.href="/auth/discord?next=%2Fcad%2F";link.textContent=status==="ready"?"CAD access enabled":"Sign in with Discord";}
+}
+async function checkCadAccess(){
+ try{
+  const response=await fetch("/api/v1/cad/access",{headers:{accept:"application/json"},cache:"no-store",signal:AbortSignal.timeout(10000)});
+  const payload=await response.json();
+  if(response.ok&&payload.canUseCad){state.cadAccess=true;setCadAccess("ready","SHARED INCIDENTS ONLINE");await loadIncidents();return;}
+  state.cadAccess=false;
+  if(response.status===401)setCadAccess("signedout","SIGN IN TO SYNC INCIDENTS");
+  else if(response.status===403)setCadAccess("unverified","ROBLOX VERIFICATION REQUIRED");
+  else setCadAccess("error",payload.error||"INCIDENT SYNC UNAVAILABLE");
+  $("incidents-list").innerHTML='<div class="empty">'+esc(payload.error||"Sign in and verify your Roblox account to view shared incidents.")+'</div>';
+ }catch(error){state.cadAccess=false;setCadAccess("error","INCIDENT SYNC OFFLINE");$("incidents-list").innerHTML='<div class="empty">'+esc(error.message||"Shared incident service unavailable.")+'</div>';}
+}
 function setView(view){document.querySelectorAll(".section-view").forEach(el=>el.classList.toggle("active",el.id==="view-"+view));document.querySelectorAll("[data-view]").forEach(el=>el.classList.toggle("active",el.dataset.view===view));$("crumb-current").textContent=pageInfo[view][0];$("page-title").textContent=pageInfo[view][1];$("page-description").textContent=pageInfo[view][2];window.scrollTo({top:0,behavior:"smooth"});}
 function parsePlayerId(player){const parts=String(player??"").split(":");return parts.length>1?parts[parts.length-1]:"";}
 function playerName(player){return String(player??"Unknown").split(":")[0];}
@@ -88,13 +109,36 @@ function mapMarkup(){
  const markers=[];
  for(const p of state.players){const pos=playerPosition(p);if(!pos)continue;const label=playerName(p.Player);markers.push('<button class="player-marker '+teamClass(p.Team)+'" type="button" title="'+esc(label+" • "+(p.Callsign||p.Team||""))+'" aria-label="'+esc(label)+'" style="left:'+pos.x+'%;top:'+pos.y+'%"></button>');}
  for(const c of state.calls){const pos=callPosition(c);if(!pos)continue;markers.push('<span class="call-marker" title="'+esc("Call "+(c.CallNumber??"")+" • "+(c.Description||c.PositionDescriptor||"Emergency call"))+'" style="left:'+pos.x+'%;top:'+pos.y+'%"></span>');}
- for(const incident of state.incidents){markers.push('<span class="incident-marker '+esc(incident.priority)+'" title="'+esc(incident.title+" • "+incident.priority.toUpperCase()+(incident.backup?" • Backup: "+incident.backupType:""))+'" style="left:'+incident.x+'%;top:'+incident.y+'%">!</span>');}
+ for(const incident of state.incidents.filter(item=>item.status!=="resolved")){markers.push('<span class="incident-marker '+esc(incident.priority)+'" title="'+esc(incident.title+" • "+incident.priority.toUpperCase()+(incident.backup?" • Backup: "+incident.backupType:""))+'" style="left:'+incident.x+'%;top:'+incident.y+'%">!</span>');}
  return '<div class="map-controls"><button type="button" data-map-action="out" aria-label="Zoom out">−</button><button type="button" data-map-action="reset">Reset</button><button type="button" data-map-action="in" aria-label="Zoom in">＋</button></div><div class="map-stage"><img class="official-map-image" src="'+esc(state.mapUrl||"https://api.erlc.gg/maps/fall_blank.png")+'" alt="Official ER:LC map" draggable="false"><div class="map-markers">'+markers.join("")+'</div><div class="map-overlay"><span class="map-tag">ER:LC LIVE MAP</span><span class="map-tag">'+state.players.length+' PLAYERS</span></div><div class="map-legend"><div class="legend-row"><i class="legend-dot" style="background:#5ca7ff"></i>Police</div><div class="legend-row"><i class="legend-dot" style="background:#f4bd61"></i>Sheriff</div><div class="legend-row"><i class="legend-dot" style="background:#f47777"></i>Fire</div><div class="legend-row"><i class="legend-dot" style="background:#42c99a"></i>EMS</div><div class="legend-row"><i class="legend-dot" style="background:#fff"></i>Emergency call</div><div class="legend-row"><i class="legend-dot" style="background:#e05252"></i>CAD incident</div></div></div>';
 }
 function applyMapTransform(target){const stage=target.querySelector(".map-stage");if(stage)stage.style.transform='translate(calc(-50% + '+state.panX+'px), '+state.panY+'px) scale('+state.zoom+')';}
 function openIncidentModal(point){state.pendingIncidentPoint=point;$("incident-modal").classList.add("open");$("incident-form").elements.title.focus();}
 function closeIncidentModal(){$("incident-modal").classList.remove("open");state.pendingIncidentPoint=null;}
-function renderIncidents(){const list=$("incidents-list");if(!list)return;list.innerHTML=state.incidents.length?state.incidents.slice().reverse().map(i=>'<div class="incident-row"><div><strong>'+esc(i.title)+'</strong><small>'+esc(i.details||"Map location marked")+' • '+new Date(i.createdAt).toLocaleString()+'</small></div><div class="incident-badges"><span class="incident-badge">'+esc(i.priority)+'</span><span class="incident-badge">'+(i.backup?'Backup: '+esc(i.backupType):'No backup')+'</span></div></div>').join(""):'<div class="empty">No incidents created yet.</div>';}
+function renderIncidents(){
+ const list=$("incidents-list");if(!list)return;
+ list.innerHTML=state.incidents.length?state.incidents.slice().reverse().map(i=>'<div class="incident-row"><div><strong>'+esc(i.title)+'</strong><small>'+esc(i.details||"Map location marked")+' • '+new Date(i.createdAt).toLocaleString()+'</small></div><div class="incident-badges"><span class="incident-badge '+esc(i.priority)+'">'+esc(i.priority)+'</span><span class="incident-badge">'+(i.backup?'Backup: '+esc(i.backupType):'No backup')+'</span><span class="incident-badge '+(i.status==="resolved"?"resolved":"")+'">'+esc(i.status||"open")+'</span>'+(i.status==="resolved"?"":'<button type="button" data-resolve="'+esc(i.id)+'">Mark resolved</button>')+'</div></div>').join(""):'<div class="empty">No shared incidents are currently open.</div>';
+}
+async function loadIncidents(){
+ if(!state.cadAccess)return;
+ try{
+  const response=await fetch("/api/v1/cad/incidents",{headers:{accept:"application/json"},cache:"no-store",signal:AbortSignal.timeout(10000)});
+  const payload=await response.json();
+  if(!response.ok||!payload.ok)throw new Error(payload.error||"Could not load shared incidents.");
+  state.incidents=Array.isArray(payload.incidents)?payload.incidents:[];
+  renderIncidents();renderMap($("map-full"));renderMap($("map-preview"));
+ }catch(error){$("incidents-list").innerHTML='<div class="empty">'+esc(error.message||"Shared incidents could not be refreshed.")+'</div>';}
+}
+async function resolveIncident(id){
+ if(!state.cadAccess)return;
+ try{
+  const response=await fetch("/api/v1/cad/incidents/"+encodeURIComponent(id),{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({status:"resolved"}),signal:AbortSignal.timeout(10000)});
+  const payload=await response.json();
+  if(!response.ok||!payload.ok)throw new Error(payload.error||"Could not resolve incident.");
+  const incident=state.incidents.find(item=>item.id===id);if(incident)incident.status="resolved";
+  renderIncidents();renderMap($("map-full"));renderMap($("map-preview"));
+ }catch(error){$("incidents-list").insertAdjacentHTML("afterbegin",'<div class="empty">'+esc(error.message||"Incident update failed.")+'</div>');}
+}
 function bindMap(target){
  applyMapTransform(target);
  let dragging=false,startX=0,startY=0,originX=0,originY=0,moved=false;
@@ -102,7 +146,19 @@ function bindMap(target){
  target.onpointermove=e=>{if(!dragging)return;const dx=e.clientX-startX,dy=e.clientY-startY;if(Math.abs(dx)+Math.abs(dy)>4)moved=true;if(moved){state.panX=originX+dx;state.panY=originY+dy;applyMapTransform(target);target.classList.add("dragging");}};
  target.onpointerup=e=>{if(!dragging)return;dragging=false;target.classList.remove("dragging");if(!moved&&state.placingIncident){const stage=target.querySelector(".map-stage");const rect=stage.getBoundingClientRect();const point={x:Math.max(0,Math.min(100,(e.clientX-rect.left)/rect.width*100)),y:Math.max(0,Math.min(100,(e.clientY-rect.top)/rect.height*100))};state.placingIncident=false;$("start-incident").classList.remove("active");$("start-incident").textContent="＋ Create incident";openIncidentModal(point);}};
  target.onpointercancel=()=>{dragging=false;target.classList.remove("dragging");};
- target.onwheel=e=>{e.preventDefault();state.zoom=Math.max(1,Math.min(4,state.zoom*(e.deltaY<0?1.15:1/1.15)));applyMapTransform(target);};
+ target.onwheel=e=>{
+  e.preventDefault();
+  const bounds=target.getBoundingClientRect();
+  const anchorX=e.clientX-bounds.left-bounds.width/2;
+  const anchorY=e.clientY-bounds.top-bounds.height/2;
+  const oldZoom=state.zoom;
+  const newZoom=Math.max(0.75,Math.min(5,oldZoom*(e.deltaY<0?1.15:1/1.15)));
+  const ratio=newZoom/oldZoom;
+  state.panX=anchorX-(anchorX-state.panX)*ratio;
+  state.panY=anchorY-(anchorY-state.panY)*ratio;
+  state.zoom=newZoom;
+  applyMapTransform($("map-full"));applyMapTransform($("map-preview"));
+ };
 }
 function renderMap(target){if(!state.mapUrl){target.innerHTML='<div class="map-state">Loading official ER:LC map…</div>';return;}target.innerHTML=mapMarkup();const img=target.querySelector("img");img.onerror=()=>{target.innerHTML='<div class="map-state">The official ER:LC map image could not be loaded.</div>';};bindMap(target);}
 function callName(call){return call.Description||call.PositionDescriptor||("Emergency call "+(call.CallNumber??""));}
@@ -114,11 +170,25 @@ async function refresh(){if(state.loading)return;state.loading=true;try{const re
 $("start-incident").addEventListener("click",()=>{state.placingIncident=!state.placingIncident;$("start-incident").classList.toggle("active",state.placingIncident);$("start-incident").textContent=state.placingIncident?"Click map to place…":"＋ Create incident";});
 $("cancel-incident").addEventListener("click",closeIncidentModal);
 $("incident-modal").addEventListener("click",e=>{if(e.target===$("incident-modal"))closeIncidentModal();});
-$("incident-form").addEventListener("submit",e=>{e.preventDefault();if(!state.pendingIncidentPoint)return;const data=new FormData(e.currentTarget);const incident={id:Date.now().toString(36),title:String(data.get("title")||"").trim(),priority:String(data.get("priority")||"medium"),backup:data.get("backup")==="on",backupType:String(data.get("backupType")||"Police"),details:String(data.get("details")||"").trim(),x:state.pendingIncidentPoint.x,y:state.pendingIncidentPoint.y,createdAt:new Date().toISOString()};if(!incident.title)return;state.incidents.push(incident);try{localStorage.setItem("gsrp_cad_incidents",JSON.stringify(state.incidents));}catch{}closeIncidentModal();e.currentTarget.reset();renderMap($("map-full"));renderMap($("map-preview"));renderIncidents();});
-document.addEventListener("click",event=>{const action=event.target.closest("[data-map-action]");if(action){const type=action.dataset.mapAction;if(type==="in")state.zoom=Math.min(4,state.zoom*1.25);else if(type==="out")state.zoom=Math.max(1,state.zoom/1.25);else{state.zoom=1;state.panX=0;state.panY=0;}applyMapTransform($("map-full"));applyMapTransform($("map-preview"));}});
+$("incident-form").addEventListener("submit",async e=>{
+ e.preventDefault();if(!state.pendingIncidentPoint||!state.cadAccess)return;
+ const form=e.currentTarget,submitButton=form.querySelector('button[type="submit"]'),data=new FormData(form);
+ const incident={title:String(data.get("title")||"").trim(),priority:String(data.get("priority")||"medium"),backup:data.get("backup")==="on",backupType:String(data.get("backupType")||"Police"),details:String(data.get("details")||"").trim(),x:state.pendingIncidentPoint.x,y:state.pendingIncidentPoint.y};
+ if(!incident.title)return;
+ submitButton.disabled=true;submitButton.textContent="Saving…";
+ try{
+  const response=await fetch("/api/v1/cad/incidents",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(incident),signal:AbortSignal.timeout(10000)});
+  const payload=await response.json();
+  if(!response.ok||!payload.ok)throw new Error(payload.error||"Could not save shared incident.");
+  state.incidents.push(payload.incident);closeIncidentModal();form.reset();renderMap($("map-full"));renderMap($("map-preview"));renderIncidents();
+ }catch(error){alert(error.message||"Could not save the incident.");}
+ finally{submitButton.disabled=false;submitButton.textContent="Save incident";}
+});
+document.addEventListener("click",event=>{const resolve=event.target.closest("[data-resolve]");if(resolve)resolveIncident(resolve.dataset.resolve);});
+document.addEventListener("click",event=>{const action=event.target.closest("[data-map-action]");if(action){const type=action.dataset.mapAction;if(type==="in")state.zoom=Math.min(5,state.zoom*1.25);else if(type==="out")state.zoom=Math.max(0.75,state.zoom/1.25);else{state.zoom=1;state.panX=0;state.panY=0;}applyMapTransform($("map-full"));applyMapTransform($("map-preview"));}});
 document.addEventListener("click",event=>{const button=event.target.closest("[data-view]");if(button)setView(button.dataset.view);});
 $("search").addEventListener("input",()=>{renderPlayers();renderCalls();});
-setView("overview");loadMap().then(refresh);setInterval(refresh,15000);
+setView("overview");loadMap();refresh();checkCadAccess();setInterval(refresh,15000);setInterval(loadIncidents,8000);setInterval(checkCadAccess,60000);
 })();
 </script>
 </body>
