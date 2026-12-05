@@ -564,7 +564,7 @@ export default {
       const db = createClient({ url: env.TURSO_DATABASE_URL, authToken: env.TURSO_AUTH_TOKEN });
       try {
         const result = await db.execute({ sql: "SELECT roblox_username, roblox_user_id, verified_at FROM verified_accounts WHERE discord_id = ?", args: [discordId] });
-        return json({ ok: true, authenticated: true, verified: result.rows.length > 0, account: result.rows[0] ?? null });
+        return json({ ok: true, authenticated: true, discordId, verified: result.rows.length > 0, account: result.rows[0] ?? null });
       } finally { db.close(); }
     }
     if (request.method === "POST" && url.pathname === "/api/v1/verification/start") return verificationStart(request, env);
