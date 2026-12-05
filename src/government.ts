@@ -419,6 +419,24 @@ async function submitApplication(request: Request, db: Db, discordId: string, ag
   return response({ ok: true, applicationId, message: "Application submitted." }, 201);
 }
 
+async function withdrawApplication(db: Db, discordId: string, applicationId: string): Promise<Response> {
+  const result = await db.execute({
+    sql: "SELECT applicant_discord_id, application_status FROM agency_applications WHERE id = ?",
+    args: [applicationId]
+  });
+  if (!result.rows.length) return response({ ok: false, error: "Application not found." }, 404);
+  if (String(result.rows[0].applicant_discord_id) !== discordId) return response({ ok: false, error: "You can only withdraw your own application." }, 403);
+  if (!["submitted", "under_review"].includes(String(result.rows[0].application_status))) {
+    return response({ ok: false, error: "Only applications awaiting review can be withdrawn." }, 409);
+  }
+  await db.execute({
+    sql: "UPDATE agency_applications SET application_status = 'withdrawn', updated_at = ? WHERE id = ?",
+    args: [now(), applicationId]
+  });
+  await audit(db, discordId, "application.withdrawn", "application", applicationId);
+  return response({ ok: true, id: applicationId, status: "withdrawn" });
+}
+
 async function listMyApplications(db: Db, discordId: string): Promise<Response> {
   const result = await db.execute({
     sql: `SELECT app.id, app.agency_id, a.name AS agency_name, app.application_status,
@@ -854,6 +872,8 @@ async function handleAuthenticated(
   }
   if (pathname === "/api/v1/government/applications" && request.method === "GET") return listApplications(request, db, env, discordId);
   if (pathname === "/api/v1/government/my-applications" && request.method === "GET") return listMyApplications(db, discordId);
+  match = pathname.match(/^\/api\/v1\/government\/applications\/([A-Za-z0-9_-]{1,80})\/withdraw$/);
+  if (match && request.method === "POST") return withdrawApplication(db, discordId, match[1]);
   match = pathname.match(/^\/api\/v1\/government\/applications\/([A-Za-z0-9_-]{1,80})$/);
   if (match && request.method === "PATCH") return reviewApplication(request, db, env, discordId, match[1]);
   match = pathname.match(/^\/api\/v1\/government\/documents\/([A-Za-z0-9_-]{1,80})\/access$/);
