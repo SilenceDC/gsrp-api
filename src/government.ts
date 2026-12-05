@@ -244,7 +244,7 @@ async function agencyMembers(request: Request, db: Db, env: GovernmentEnv, disco
     const allowed = await ensureAgencyAccess(db, env, discordId, agencyId, "agency.members.read");
     if (!allowed) return response({ ok: false, error: "You do not have permission to view this agency's members." }, 403);
     const result = await db.execute({
-      sql: `SELECT am.id, am.user_id, am.callsign, am.badge_number, am.membership_status, am.joined_at,
+      sql: `SELECT am.id, am.user_id, substr(am.user_id, 9) AS discord_id, am.callsign, am.badge_number, am.membership_status, am.joined_at,
         ar.id AS role_id, ar.role_key, ar.name AS role_name
         FROM agency_memberships am LEFT JOIN agency_roles ar ON ar.id = am.agency_role_id
         WHERE am.agency_id = ? ORDER BY am.created_at`,
@@ -487,11 +487,14 @@ async function appealPersonnelAction(request: Request, db: Db, discordId: string
 
 async function reviewPersonnelAppeal(request: Request, db: Db, env: GovernmentEnv, discordId: string, recordId: string): Promise<Response> {
   const lookup = await db.execute({
-    sql: "SELECT agency_id, appeal_status FROM agency_personnel_actions WHERE id = ?",
+    sql: "SELECT agency_id, appeal_status, target_discord_id, created_by_discord_id, action_type FROM agency_personnel_actions WHERE id = ?",
     args: [recordId]
   });
   if (!lookup.rows.length) return response({ ok: false, error: "Personnel record not found." }, 404);
   const agencyId = String(lookup.rows[0].agency_id);
+  if (String(lookup.rows[0].target_discord_id) === discordId || String(lookup.rows[0].created_by_discord_id) === discordId) {
+    return response({ ok: false, error: "The subject and original record creator cannot review this appeal." }, 403);
+  }
   if (!(await ensureAgencyAccess(db, env, discordId, agencyId, "personnel.appeals.review"))) {
     return response({ ok: false, error: "You do not have permission to review personnel appeals." }, 403);
   }
@@ -506,6 +509,12 @@ async function reviewPersonnelAppeal(request: Request, db: Db, env: GovernmentEn
     sql: "UPDATE agency_personnel_actions SET appeal_status = ?, appeal_reviewed_by = ?, appeal_review_note = ?, appeal_reviewed_at = ? WHERE id = ?",
     args: [decision, discordId, note, timestamp, recordId]
   });
+  if (decision === "overturned" && String(lookup.rows[0].action_type) === "termination") {
+    await db.execute({
+      sql: "UPDATE agency_memberships SET membership_status = 'active', updated_at = ? WHERE agency_id = ? AND user_id = ?",
+      args: [timestamp, agencyId, "discord:" + String(lookup.rows[0].target_discord_id)]
+    });
+  }
   await audit(db, discordId, "personnel.appeal.reviewed", "personnel_action", recordId, { decision });
   return response({ ok: true, id: recordId, appealStatus: decision });
 }
