@@ -53,6 +53,21 @@ try {
     "SELECT version, applied_at FROM schema_migrations ORDER BY version"
   );
   console.log(`Database migrations complete. Applied versions: ${applied.rows.map((row) => row.version).join(", ") || "none"}`);
+
+  const requiredTables = [
+    "users", "auth_identities", "platform_roles", "user_platform_roles",
+    "agencies", "agency_roles", "agency_memberships", "units", "unit_members",
+    "incidents", "incident_agencies", "incident_assignments", "audit_logs"
+  ];
+  const tableResult = await client.execute(
+    "SELECT name FROM sqlite_master WHERE type = 'table'"
+  );
+  const actualTables = new Set(tableResult.rows.map((row) => String(row.name)));
+  const missingTables = requiredTables.filter((name) => !actualTables.has(name));
+  if (missingTables.length > 0) {
+    throw new Error(`Database schema verification failed. Missing tables: ${missingTables.join(", ")}`);
+  }
+  console.log(`Schema verified: all ${requiredTables.length} GSRP core tables exist.`);
 } finally {
   client.close();
 }
