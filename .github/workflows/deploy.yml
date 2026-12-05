@@ -6,6 +6,7 @@ on:
     paths:
       - "src/**"
       - "migrations/**"
+      - "scripts/**"
       - "bot/**"
       - "public/**"
       - "wrangler.jsonc"
@@ -16,6 +17,8 @@ on:
     branches: [main]
     paths:
       - "src/**"
+      - "migrations/**"
+      - "scripts/**"
       - "bot/**"
       - "public/**"
       - "wrangler.jsonc"
@@ -105,6 +108,9 @@ jobs:
       - name: Install ER:LC server key on API Worker
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.ERLC_SERVER_KEY != '' }}
         run: printf '%s' "$ERLC_SERVER_KEY" | npx wrangler secret put ERLC_SERVER_KEY --name gsrp-api
+      - name: Apply database migrations
+        if: ${{ env.TURSO_DATABASE_URL != '' && env.TURSO_AUTH_TOKEN != '' }}
+        run: npm run migrate
       - name: Deploy API, website, and CAD assets
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
         run: npx wrangler deploy --config wrangler.jsonc
