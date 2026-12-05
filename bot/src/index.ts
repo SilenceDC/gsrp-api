@@ -13,6 +13,7 @@ interface Env {
   DISCORD_GUILD_ID: string;
   DISCORD_VERIFY_CHANNEL_ID: string;
   DISCORD_VERIFIED_ROLE_ID: string;
+  ERLC_SERVER_KEY?: string;
   TURSO_DATABASE_URL?: string;
   TURSO_AUTH_TOKEN?: string;
   VERIFY_SESSIONS: KVNamespace;
@@ -200,10 +201,107 @@ async function verifyRobloxOwnership(env: Env, sessionId: string, discordId: str
   return `Roblox account @${account.name} successfully verified. Your Verified role has been assigned.`;
 }
 
+
+type ErlcPayload = Record<string, unknown>;
+
+async function fetchErlc(path: string): Promise<ErlcPayload> {
+  const key = (globalThis as unknown as { __erlcKey?: string }).__erlcKey;
+  if (!key) throw new Error("ER:LC is not connected yet. The ERLC_SERVER_KEY secret has not been configured.");
+  const url = new URL(path, "https://api.erlc.gg");
+  const upstream = await fetch(url, {
+    headers: { "server-key": key, accept: "application/json" }
+  });
+  if (!upstream.ok) {
+    if (upstream.status === 401 || upstream.status === 403) throw new Error("ER:LC rejected the server key. Check that ERLC_SERVER_KEY is correct and has not been regenerated.");
+    if (upstream.status === 429) throw new Error("ER:LC rate limit reached. Wait before trying again.");
+    if (upstream.status >= 500) throw new Error(`ER:LC is temporarily unavailable (HTTP ${upstream.status}).`);
+    throw new Error(`ER:LC request failed (HTTP ${upstream.status}).`);
+  }
+  const payload = await upstream.json() as unknown;
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("ER:LC returned an unexpected response.");
+  return payload as ErlcPayload;
+}
+
+function cleanField(value: unknown, fallback = "Unknown"): string {
+  if (value === null || value === undefined || value === "") return fallback;
+  return String(value).replace(/[`*_~|>]/g, "").slice(0, 100);
+}
+
+function formatTimestamp(value: unknown): string {
+  const timestamp = Number(value);
+  if (!Number.isFinite(timestamp) || timestamp <= 0) return "Unknown time";
+  return new Date(timestamp * 1000).toISOString().replace("T", " ").replace(".000Z", " UTC");
+}
+
+async function erlcCommandReply(name: string, env: Env): Promise<string> {
+  if (!env.ERLC_SERVER_KEY) throw new Error("ER:LC is not connected yet. Add the ERLC_SERVER_KEY secret to the gsrp-discord-bot Worker.");
+  if (name === "erlc-info") {
+    const data = await fetchErlc("/v2/server");
+    return [
+      "**ER:LC Server Status**",
+      `Server: **${cleanField(data.Name)}**`,
+      `Players: **${cleanField(data.CurrentPlayers, "0")} / ${cleanField(data.MaxPlayers)}**`,
+      `Join code: ${cleanField(data.JoinKey)}`,
+      `Account verification: ${cleanField(data.AccVerifiedReq)}`,
+      `Team balance: ${data.TeamBalance === true ? "Enabled" : data.TeamBalance === false ? "Disabled" : "Unknown"}`
+    ].join("\\n");
+  }
+  if (name === "erlc-players") {
+    const data = await fetchErlc("/v2/server?Players=true");
+    const players = Array.isArray(data.Players) ? data.Players as Array<Record<string, unknown>> : [];
+    if (!players.length) return "**ER:LC Players**\\nNo players are currently listed in the server.";
+    const lines = players.slice(0, 20).map((player) =>
+      `• **${cleanField(player.Player)}** — ${cleanField(player.Team)}${player.Callsign ? ` (${cleanField(player.Callsign)})` : ""}`
+    );
+    return `**ER:LC Players — ${players.length} online**\\n${lines.join("\\n")}${players.length > 20 ? `\\n…and ${players.length - 20} more.` : ""}`.slice(0, 1900);
+  }
+  const logConfig: Record<string, { path: string; key: string; title: string; fields: string[] }> = {
+    "erlc-join-logs": { path: "/v2/server?JoinLogs=true", key: "JoinLogs", title: "Join / Leave Logs", fields: ["Player", "Join", "Timestamp"] },
+    "erlc-kill-logs": { path: "/v2/server?KillLogs=true", key: "KillLogs", title: "Kill Logs", fields: ["Killer", "Killed", "Timestamp"] },
+    "erlc-command-logs": { path: "/v2/server?CommandLogs=true", key: "CommandLogs", title: "Command Logs", fields: ["Player", "Command", "Timestamp"] },
+    "erlc-mod-calls": { path: "/v2/server?ModCalls=true", key: "ModCalls", title: "Moderator Calls", fields: ["Caller", "Moderator", "Timestamp"] }
+  };
+  const config = logConfig[name];
+  if (config) {
+    const data = await fetchErlc(config.path);
+    const entries = Array.isArray(data[config.key]) ? data[config.key] as Array<Record<string, unknown>> : [];
+    if (!entries.length) return `**ER:LC ${config.title}**\\nNo entries were returned.`;
+    const lines = entries.slice(0, 8).map((entry) => {
+      const parts = config.fields.map((field) => {
+        const value = entry[field];
+        if (field === "Timestamp") return formatTimestamp(value);
+        if (field === "Join") return value === true ? "Joined" : value === false ? "Left" : cleanField(value);
+        return cleanField(value);
+      });
+      return `• ${parts.join(" | ")}`;
+    });
+    return `**ER:LC ${config.title} — latest ${Math.min(entries.length, 8)}**\\n${lines.join("\\n")}`.slice(0, 1900);
+  }
+  if (name === "erlc-bans") {
+    const data = await fetchErlc("/v1/server/bans");
+    const values = Array.isArray(data) ? data : Object.values(data).find(Array.isArray) as unknown[] | undefined;
+    const bans = Array.isArray(values) ? values as Array<Record<string, unknown>> : [];
+    if (!bans.length) return "**ER:LC Ban List**\\nNo bans were returned.";
+    return `**ER:LC Ban List — ${bans.length} entries**\\n${bans.slice(0, 15).map((ban) => `• ${cleanField(ban.Username ?? ban.Player ?? ban.Name)} (${cleanField(ban.UserId ?? ban.Id)})`).join("\\n")}`.slice(0, 1900);
+  }
+  throw new Error("Unknown ER:LC command.");
+}
+
 async function handleInteraction(interaction: Interaction, env: Env, ctx: WorkerExecutionContext): Promise<Response> {
   const discordId = interaction.member?.user?.id ?? interaction.user?.id;
   if (!discordId) return json(response("Could not identify your Discord account."));
   if (interaction.guild_id !== env.DISCORD_GUILD_ID) return json(response("Verification is only available in the GSRP test server."));
+  if (interaction.type === 2 && interaction.data?.name?.startsWith("erlc-")) {
+    const commandName = interaction.data.name;
+    ctx.waitUntil((async () => {
+      try {
+        await editOriginal(interaction, await erlcCommandReply(commandName, env));
+      } catch (error) {
+        await editOriginal(interaction, error instanceof Error ? error.message : "ER:LC request failed.");
+      }
+    })());
+    return json({ type: 5, data: { flags: 64 } });
+  }
   if (interaction.type === 2 && interaction.data?.name === "ping") {
     const createdAt = Number((BigInt(interaction.id) >> 22n) + 1420070400000n);
     return json(response(`Pong! Worker response: **${Math.max(0, Date.now() - createdAt)}ms**.`));
