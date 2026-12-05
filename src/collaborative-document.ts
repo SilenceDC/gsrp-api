@@ -54,7 +54,7 @@ export class CollaborativeDocument extends DurableObject<CollaborationEnv> {
       this.updateCount = updates.length;
       this.restoring = false;
     });
-    this.awareness.on("update", ({ added, updated, removed }, origin) => {
+    this.awareness.on("update", ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => {
       const changed = [...added, ...updated, ...removed];
       if (!changed.length) return;
       const encoder = encoding.createEncoder();
