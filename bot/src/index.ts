@@ -1,6 +1,6 @@
 import { createClient } from "@libsql/client/web";
 
-interface Env {
+interface KVNamespace {\n  get(key: string): Promise<string | null>;\n  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;\n  delete(key: string): Promise<void>;\n}\n\ninterface Env {
   DISCORD_PUBLIC_KEY?: string;
   DISCORD_BOT_TOKEN?: string;
   DISCORD_APPLICATION_ID?: string;
