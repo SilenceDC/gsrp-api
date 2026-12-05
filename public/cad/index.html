@@ -110,10 +110,10 @@ function playerName(player){return String(player??"Unknown").split(":")[0];}
 function teamClass(team){const t=String(team??"").toLowerCase();if(t.includes("police"))return"police";if(t.includes("sheriff"))return"sheriff";if(t.includes("fire"))return"fire";if(t.includes("ems")||t.includes("medical"))return"ems";return"other";}
 function teamColor(team){return teamClass(team);}
 // ER:LC coordinates originate at the map centre; X increases right and Z down.
-// The official snow_postals image is 3121px square. The world scale is calibrated
-// against the documented LocationX:-420, LocationZ:275 example at postal 403.
-// This corresponds to a 2048-unit world span across the official 3121px image.
-const ERLC_MAP_PIXELS = 3121;
+// The current upstream snow_postals.png is 5355px square (measured in CI).
+// ER:LC's docs still state 3121px, so the upstream file is the runtime authority.
+// The world scale is calibrated against the documented (-420, 275) / postal 403 anchor.
+const ERLC_MAP_PIXELS = 5355;
 const ERLC_WORLD_COORDINATE_SPAN = 2048;
 function coordinatePercent(x,z){
  const imageScale=ERLC_MAP_PIXELS/ERLC_WORLD_COORDINATE_SPAN;
