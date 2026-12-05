@@ -175,7 +175,8 @@ function renderApplications() {
   if (!agency) return '<div class="page-heading"><div><div class="eyebrow">RECRUITMENT</div><h1>Applications</h1><p>Configurable agency application forms and review workflows.</p></div></div><div class="empty-state"><strong>Select an agency first</strong></div>';
   return '<div class="page-heading"><div><div class="eyebrow">RECRUITMENT</div><h1>Applications</h1><p>Application form for ' + esc(agency.name) + '.</p></div><select id="agency-selector" class="field agency-select">' + agencyOptions() + '</select></div>' +
     '<div class="two-col"><section class="panel"><div class="panel-heading"><div><h2>Application form</h2><p>Set the questions applicants must complete.</p></div></div><div id="application-form-status" class="loading">Loading form…</div></section>' +
-    '<section class="panel"><div class="panel-heading"><div><h2>Submitted applications</h2><p>Review and update submitted applications.</p></div></div><div id="application-review-list" class="stack"><div class="loading">Loading applications…</div></div></section></div>';
+    '<section class="panel"><div class="panel-heading"><div><h2>Submitted applications</h2><p>Review and update submitted applications.</p></div></div><div id="application-review-list" class="stack"><div class="loading">Loading applications…</div></div></section></div>' +
+    '<section class="panel"><div class="panel-heading"><div><h2>My applications</h2><p>Track submissions and agency decisions.</p></div></div><div id="my-applications" class="stack"><div class="loading">Loading your applications…</div></div></section>';
 }
 
 function renderPersonnel() {
@@ -373,6 +374,7 @@ async function loadApplications() {
   }
   formEl.innerHTML = formHtml;
 
+  loadMyApplications();
   const configForm = $("application-config");
   if (configForm) configForm.addEventListener("submit", saveApplicationForm);
   const submitForm = $("submit-application-form");
@@ -405,6 +407,25 @@ async function loadApplications() {
   }
 }
 
+async function loadMyApplications() {
+  const el = $("my-applications");
+  if (!el) return;
+  if (!state.verified) {
+    el.innerHTML = '<div class="empty-state">Sign in and verify to track your applications.</div>';
+    return;
+  }
+  try {
+    const result = await api("/api/v1/government/my-applications");
+    el.innerHTML = result.applications.length ? result.applications.map((app) =>
+      '<div class="record-row"><div><strong>' + esc(app.agency_name) + '</strong><small>Submitted ' + new Date(app.submitted_at).toLocaleString() + '</small>' +
+      (app.review_note ? '<p>' + esc(app.review_note) + '</p>' : "") +
+      '</div>' + statusPill(app.application_status) + '</div>'
+    ).join("") : '<div class="empty-state"><strong>No applications submitted</strong><span>When you apply to an agency, your status will appear here.</span></div>';
+  } catch (error) {
+    el.innerHTML = '<div class="empty-state">' + esc(error.message) + "</div>";
+  }
+}
+
 async function submitApplication(event) {
   event.preventDefault();
   const answers = {};
@@ -419,6 +440,7 @@ async function submitApplication(event) {
     });
     event.currentTarget.reset();
     notify("Application submitted to the agency.", "success");
+    loadMyApplications();
   } catch (error) { notify(error.message, "error"); }
 }
 
@@ -463,10 +485,48 @@ async function createPersonnelSubmit(event) {
 async function loadPersonnel() {
   const el = $("personnel-list");
   try {
-    const result = await api("/api/v1/government/agencies/" + encodeURIComponent(state.selectedAgency) + "/personnel");
-    el.innerHTML = result.records.length ? result.records.map((record) =>
-      '<div class="record-row personnel-record"><div><strong>' + esc(record.action_type.replaceAll("_", " ")) + " · " + esc(record.target_discord_id) + '</strong><p>' + esc(record.reason) + '</p><small>' + esc(record.previous_rank || "—") + " → " + esc(record.new_rank || "—") + " · " + new Date(record.created_at).toLocaleString() + '</small></div><div class="record-meta"><span>' + esc(record.appeal_status) + '</span><small>By ' + esc(record.created_by_discord_id) + "</small></div></div>"
-    ).join("") : '<div class="empty-state"><strong>No personnel records</strong><span>Actions created for this agency will appear here.</span></div>';
+    let result;
+    try {
+      result = await api("/api/v1/government/agencies/" + encodeURIComponent(state.selectedAgency) + "/personnel");
+    } catch (error) {
+      if (!state.user?.discordId) throw error;
+      result = await api("/api/v1/government/agencies/" + encodeURIComponent(state.selectedAgency) + "/personnel?targetDiscordId=" + encodeURIComponent(state.user.discordId));
+    }
+    el.innerHTML = result.records.length ? result.records.map((record) => {
+      const own = state.user?.discordId && String(record.target_discord_id) === String(state.user.discordId);
+      const appealAction = own && record.appeal_status === "not_appealed"
+        ? '<form class="compact-form" data-appeal-form="' + esc(record.id) + '"><textarea class="field" rows="2" name="note" required maxlength="2000" placeholder="Explain why this record should be appealed"></textarea><button class="button button-small">Submit appeal</button></form>'
+        : "";
+      const reviewAction = record.appeal_status === "pending" && !own
+        ? '<div class="compact-form"><textarea class="field" rows="2" data-appeal-review-note="' + esc(record.id) + '" placeholder="Review note"></textarea><div class="inline-actions"><button class="button button-small" data-appeal-review="' + esc(record.id) + '" data-decision="upheld">Uphold</button><button class="button button-small" data-appeal-review="' + esc(record.id) + '" data-decision="overturned">Overturn</button></div></div>'
+        : "";
+      return '<div class="record-row personnel-record"><div><strong>' + esc(record.action_type.replaceAll("_", " ")) + " · " + esc(record.target_discord_id) + '</strong><p>' + esc(record.reason) + '</p><small>' + esc(record.previous_rank || "—") + " → " + esc(record.new_rank || "—") + " · " + new Date(record.created_at).toLocaleString() + '</small>' +
+        (record.appeal_note ? '<p><b>Appeal:</b> ' + esc(record.appeal_note) + '</p>' : "") +
+        (record.appeal_review_note ? '<p><b>Decision:</b> ' + esc(record.appeal_review_note) + '</p>' : "") + appealAction + reviewAction + '</div><div class="record-meta"><span>' + esc(record.appeal_status) + '</span><small>By ' + esc(record.created_by_discord_id) + "</small></div></div>";
+    }).join("") : '<div class="empty-state"><strong>No personnel records</strong><span>Actions created for this agency will appear here.</span></div>';
+    el.querySelectorAll("[data-appeal-form]").forEach((form) => form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const id = form.dataset.appealForm;
+      const note = new FormData(form).get("note");
+      try {
+        await api("/api/v1/government/personnel/records/" + encodeURIComponent(id) + "/appeal", {
+          method: "POST", body: json({ note })
+        });
+        notify("Personnel appeal submitted.", "success");
+        loadPersonnel();
+      } catch (error) { notify(error.message, "error"); }
+    }));
+    el.querySelectorAll("[data-appeal-review]").forEach((button) => button.addEventListener("click", async () => {
+      const id = button.dataset.appealReview;
+      const note = el.querySelector('[data-appeal-review-note="' + id + '"]').value;
+      try {
+        await api("/api/v1/government/personnel/records/" + encodeURIComponent(id) + "/appeal/review", {
+          method: "PATCH", body: json({ decision: button.dataset.decision, note })
+        });
+        notify("Personnel appeal decision saved.", "success");
+        loadPersonnel();
+      } catch (error) { notify(error.message, "error"); }
+    }));
   } catch (error) { el.innerHTML = '<div class="empty-state">' + esc(error.message) + "</div>"; }
 }
 
