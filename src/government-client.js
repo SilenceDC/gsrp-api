@@ -646,8 +646,23 @@ async function loadDocumentSubresources(id) {
       '<div class="comment"><p>' + esc(item.comment_text) + '</p><small>' + esc(item.author_discord_id) + " · " + new Date(item.created_at).toLocaleString() + "</small></div>"
     ).join("") : '<div class="empty-state small-empty">No comments yet.</div>';
     $("editor-versions").innerHTML = versions.versions.length ? versions.versions.map((item) =>
-      '<div class="version-row"><div><strong>Version ' + item.version_number + '</strong><small>' + esc(item.change_note) + " · " + new Date(item.created_at).toLocaleString() + "</small></div></div>"
+      '<div class="version-row"><div><strong>Version ' + item.version_number + '</strong><small>' + esc(item.change_note) + " · " + new Date(item.created_at).toLocaleString() + "</small></div>" +
+      (state.activeDocument?.canEdit ? '<button class="button button-small" data-restore-version="' + item.version_number + '">Restore</button>' : "") + "</div>"
     ).join("") : '<div class="empty-state small-empty">No saved versions.</div>';
+    $("editor-versions").querySelectorAll("[data-restore-version]").forEach((button) => button.addEventListener("click", async () => {
+      const version = Number(button.dataset.restoreVersion);
+      if (!confirm("Restore version " + version + "? The current content will be kept as a new version.")) return;
+      try {
+        await api("/api/v1/government/documents/" + encodeURIComponent(id) + "/versions/" + version + "/restore", { method: "POST" });
+        const refreshed = await api("/api/v1/government/documents/" + encodeURIComponent(id));
+        const access = await api("/api/v1/government/documents/" + encodeURIComponent(id) + "/access");
+        closeCollaboration();
+        state.activeDocument = { ...refreshed.document, ...access };
+        renderEditor();
+        if (state.activeDocument.canEdit) connectCollaboration(state.activeDocument);
+        notify("Version " + version + " restored.", "success");
+      } catch (error) { notify(error.message, "error"); }
+    }));
   } catch (error) {
     $("editor-comments").innerHTML = '<div class="empty-state">' + esc(error.message) + "</div>";
     $("editor-versions").innerHTML = "";
@@ -805,20 +820,21 @@ function scheduleDocumentSave() {
 }
 
 async function saveDocument(manual) {
-  if (!state.activeDocument || !state.text) return;
+  if (!state.activeDocument || !state.text) return false;
+  clearTimeout(state.saveTimer);
   const id = state.activeDocument.id;
   const generation = state.editorGeneration;
   const content = { text: state.text.toString() };
   const title = $("editor-document-title").value.trim();
   const summary = $("editor-summary").value.trim();
-  if (!title) { notify("Document title is required.", "error"); return; }
+  if (!title) { notify("Document title is required.", "error"); return false; }
   try {
     $("editor-save-state").textContent = "Saving…";
     await api("/api/v1/government/documents/" + encodeURIComponent(id), {
       method: "PATCH",
       body: json({ title, summary, content, changeNote: manual ? "Manual save" : "Autosave" })
     });
-    if (generation !== state.editorGeneration) return;
+    if (generation !== state.editorGeneration) return false;
     state.savedText = content.text;
     state.activeDocument.title = title;
     state.activeDocument.summary = summary;
@@ -828,16 +844,19 @@ async function saveDocument(manual) {
     if (manual) notify("Document saved.", "success");
     loadDocumentSubresources(id);
     loadDocuments();
+    return true;
   } catch (error) {
     $("editor-save-state").textContent = "Save failed — changes remain in the live editor";
     notify(error.message, "error");
+    return false;
   }
 }
 
 async function documentAction(action, decision) {
   if (!state.activeDocument) return;
   try {
-    await saveDocument(false);
+    const saved = await saveDocument(false);
+    if (!saved) throw new Error("The document could not be saved. The workflow action was not submitted.");
     const body = action === "approve" ? { decision } : action === "publish" ? { isPublic: true } : {};
     await api("/api/v1/government/documents/" + encodeURIComponent(state.activeDocument.id) + "/" + action, {
       method: "POST", body: json(body)
