@@ -30,8 +30,6 @@ const required = [
   'streetName',
   'id="close-incident"',
   'ERLC_WORLD_COORDINATE_SPAN = 3121',
-  'postal_code',
-  'street_name',
   'target.ondragstart=e=>{e.preventDefault();return false;}',
   'e.preventDefault();dragging=true',
   'loadMap();refresh();'
@@ -51,6 +49,7 @@ const forbidden = [
 ];
 const missing = required.filter(value => !html.includes(value));
 if (!api.includes("https://api.erlc.gg/maps/snow_postals.png")) missing.push("API uses official snow_postals.png");
+if (!api.includes("postal_code") || !api.includes("street_name")) missing.push("API persists incident postal and street fields");
 const present = forbidden.filter(value => html.includes(value));
 if (missing.length) throw new Error("CAD is missing required live features: " + missing.join(", "));
 if (present.length) throw new Error("CAD still contains removed demo/selector content: " + present.join(", "));
