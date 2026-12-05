@@ -262,7 +262,7 @@ async function liveErlcData(env: Env): Promise<Response> {
         headers: { "server-key": env.ERLC_SERVER_KEY, accept: "application/json" }
       },
       2,
-      4500
+      3000
     );
 
     if (!upstream.ok) {
