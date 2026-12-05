@@ -166,7 +166,7 @@ async function createAgency(db: Db, env: GovernmentEnv, discordId: string, body:
     });
     const roles = [
       { key: "agency_admin", name: "Agency Administrator", level: 100, permissions: ["*"] },
-      { key: "supervisor", name: "Supervisor", level: 60, permissions: ["agency.members.read", "documents.read", "documents.create", "documents.edit", "documents.submit", "documents.approve", "applications.review", "applications.manage", "personnel.read", "personnel.write"] },
+      { key: "supervisor", name: "Supervisor", level: 60, permissions: ["agency.members.read", "documents.read", "documents.create", "documents.edit", "documents.submit", "documents.approve", "applications.review", "applications.manage", "personnel.read", "personnel.write", "personnel.appeals.review"] },
       { key: "member", name: "Member", level: 10, permissions: ["documents.read", "personnel.read_self"] }
     ];
     let adminRoleId = "";
@@ -218,7 +218,7 @@ async function agencyRoles(request: Request, db: Db, env: GovernmentEnv, discord
   const allowedPermissions = new Set([
     "agency.members.read", "agency.members.manage", "agency.roles.manage",
     "documents.read", "documents.create", "documents.edit", "documents.submit", "documents.approve", "documents.publish",
-    "applications.manage", "applications.review", "personnel.read", "personnel.read_self", "personnel.write"
+    "applications.manage", "applications.review", "personnel.read", "personnel.read_self", "personnel.write", "personnel.appeals.review"
   ]);
   if (permissions.some(value => value !== "*" && !allowedPermissions.has(String(value)))) {
     return response({ ok: false, error: "One or more role permissions are not supported." }, 400);
@@ -273,6 +273,60 @@ async function agencyMembers(request: Request, db: Db, env: GovernmentEnv, disco
   });
   await audit(db, discordId, "agency.member.added_or_updated", "agency", agencyId, { targetDiscordId: target, roleId });
   return response({ ok: true, discordId: target, roleId }, 201);
+}
+
+async function updateAgencyMember(
+  request: Request, db: Db, env: GovernmentEnv, discordId: string, agencyId: string, target: string
+): Promise<Response> {
+  if (!(await ensureAgencyAccess(db, env, discordId, agencyId, "agency.members.manage"))) {
+    return response({ ok: false, error: "You do not have permission to manage agency memberships." }, 403);
+  }
+  if (!/^\d{17,20}$/.test(target)) return response({ ok: false, error: "Invalid Discord user ID." }, 400);
+  const existing = await db.execute({
+    sql: "SELECT id, user_id FROM agency_memberships WHERE agency_id = ? AND user_id = ?",
+    args: [agencyId, "discord:" + target]
+  });
+  if (!existing.rows.length) return response({ ok: false, error: "Agency membership not found." }, 404);
+
+  if (request.method === "DELETE") {
+    await db.execute({
+      sql: "UPDATE agency_memberships SET membership_status = 'removed', updated_at = ? WHERE id = ?",
+      args: [now(), existing.rows[0].id]
+    });
+    await audit(db, discordId, "agency.member.removed", "agency", agencyId, { targetDiscordId: target });
+    return response({ ok: true, discordId: target, membershipStatus: "removed" });
+  }
+  if (request.method !== "PATCH") return response({ ok: false, error: "Method not allowed." }, 405);
+  const body = await readJson(request);
+  if (!body) return response({ ok: false, error: "Invalid membership update." }, 400);
+  const roleId = body.roleId === undefined ? null : String(body.roleId);
+  if (roleId) {
+    const role = await db.execute({
+      sql: "SELECT id FROM agency_roles WHERE id = ? AND agency_id = ?",
+      args: [roleId, agencyId]
+    });
+    if (!role.rows.length) return response({ ok: false, error: "That role does not belong to this agency." }, 400);
+  }
+  const status = body.membershipStatus === undefined ? "active" : String(body.membershipStatus);
+  if (!["active", "suspended", "removed", "pending"].includes(status)) return response({ ok: false, error: "Invalid membership status." }, 400);
+  await db.execute({
+    sql: `UPDATE agency_memberships SET
+      agency_role_id = COALESCE(?, agency_role_id),
+      callsign = CASE WHEN ? IS NULL THEN callsign ELSE ? END,
+      badge_number = CASE WHEN ? IS NULL THEN badge_number ELSE ? END,
+      membership_status = ?, updated_at = ?
+      WHERE id = ?`,
+    args: [
+      roleId,
+      body.callsign === undefined ? null : String(body.callsign).slice(0, 40),
+      String(body.callsign ?? "").slice(0, 40),
+      body.badgeNumber === undefined ? null : String(body.badgeNumber).slice(0, 40),
+      String(body.badgeNumber ?? "").slice(0, 40),
+      status, now(), existing.rows[0].id
+    ]
+  });
+  await audit(db, discordId, "agency.member.updated", "agency", agencyId, { targetDiscordId: target, roleId, status });
+  return response({ ok: true, discordId: target, roleId, membershipStatus: status });
 }
 
 async function applicationForm(request: Request, db: Db, env: GovernmentEnv, discordId: string | null, agencyId: string): Promise<Response> {
@@ -338,6 +392,11 @@ async function submitApplication(request: Request, db: Db, discordId: string, ag
     }
   }
   if (JSON.stringify(answers).length > 16000) return response({ ok: false, error: "Application answers are too large." }, 413);
+  const existingApplication = await db.execute({
+    sql: "SELECT id FROM agency_applications WHERE agency_id = ? AND applicant_discord_id = ? AND application_status IN ('submitted', 'under_review') LIMIT 1",
+    args: [agencyId, discordId]
+  });
+  if (existingApplication.rows.length) return response({ ok: false, error: "You already have an application awaiting review for this agency." }, 409);
   const account = await db.execute({ sql: "SELECT roblox_username FROM verified_accounts WHERE discord_id = ?", args: [discordId] });
   const applicationId = id();
   await db.execute({
@@ -345,6 +404,17 @@ async function submitApplication(request: Request, db: Db, discordId: string, ag
     args: [applicationId, agencyId, discordId, String(account.rows[0]?.roblox_username ?? ""), JSON.stringify(answers), now(), now()]
   });
   return response({ ok: true, applicationId, message: "Application submitted." }, 201);
+}
+
+async function listMyApplications(db: Db, discordId: string): Promise<Response> {
+  const result = await db.execute({
+    sql: `SELECT app.id, app.agency_id, a.name AS agency_name, app.application_status,
+      app.review_note, app.submitted_at, app.updated_at
+      FROM agency_applications app JOIN agencies a ON a.id = app.agency_id
+      WHERE app.applicant_discord_id = ? ORDER BY app.submitted_at DESC LIMIT 100`,
+    args: [discordId]
+  });
+  return response({ ok: true, applications: result.rows });
 }
 
 async function listApplications(request: Request, db: Db, env: GovernmentEnv, discordId: string): Promise<Response> {
@@ -386,12 +456,58 @@ async function listPersonnel(request: Request, db: Db, env: GovernmentEnv, disco
   if (!allowed) return response({ ok: false, error: "You do not have permission to view these personnel records." }, 403);
   const result = await db.execute({
     sql: `SELECT id, agency_id, target_discord_id, action_type, previous_rank, new_rank, reason,
-      evidence_json, created_by_discord_id, created_at, appeal_status
+      evidence_json, created_by_discord_id, created_at, appeal_status, appeal_note, appealed_at,
+      appeal_reviewed_by, appeal_review_note, appeal_reviewed_at
       FROM agency_personnel_actions WHERE agency_id = ? ${target ? "AND target_discord_id = ?" : ""}
       ORDER BY created_at DESC LIMIT 200`,
     args: target ? [agencyId, target] : [agencyId]
   });
   return response({ ok: true, records: result.rows });
+}
+
+async function appealPersonnelAction(request: Request, db: Db, discordId: string, recordId: string): Promise<Response> {
+  const body = await readJson(request);
+  if (!body) return response({ ok: false, error: "Appeal details are required." }, 400);
+  const note = String(body.note ?? "").trim();
+  if (!note || note.length > 2000) return response({ ok: false, error: "Appeal must be between 1 and 2000 characters." }, 400);
+  const lookup = await db.execute({
+    sql: "SELECT target_discord_id, appeal_status FROM agency_personnel_actions WHERE id = ?",
+    args: [recordId]
+  });
+  if (!lookup.rows.length) return response({ ok: false, error: "Personnel record not found." }, 404);
+  if (String(lookup.rows[0].target_discord_id) !== discordId) return response({ ok: false, error: "Only the official named in this record may appeal it." }, 403);
+  if (String(lookup.rows[0].appeal_status) !== "not_appealed") return response({ ok: false, error: "This record already has an appeal decision or pending appeal." }, 409);
+  await db.execute({
+    sql: "UPDATE agency_personnel_actions SET appeal_status = 'pending', appeal_note = ?, appealed_at = ? WHERE id = ?",
+    args: [note, now(), recordId]
+  });
+  await audit(db, discordId, "personnel.appeal.submitted", "personnel_action", recordId);
+  return response({ ok: true, id: recordId, appealStatus: "pending" }, 201);
+}
+
+async function reviewPersonnelAppeal(request: Request, db: Db, env: GovernmentEnv, discordId: string, recordId: string): Promise<Response> {
+  const lookup = await db.execute({
+    sql: "SELECT agency_id, appeal_status FROM agency_personnel_actions WHERE id = ?",
+    args: [recordId]
+  });
+  if (!lookup.rows.length) return response({ ok: false, error: "Personnel record not found." }, 404);
+  const agencyId = String(lookup.rows[0].agency_id);
+  if (!(await ensureAgencyAccess(db, env, discordId, agencyId, "personnel.appeals.review"))) {
+    return response({ ok: false, error: "You do not have permission to review personnel appeals." }, 403);
+  }
+  if (String(lookup.rows[0].appeal_status) !== "pending") return response({ ok: false, error: "There is no pending appeal for this record." }, 409);
+  const body = await readJson(request);
+  if (!body) return response({ ok: false, error: "Invalid appeal decision." }, 400);
+  const decision = String(body.decision ?? "");
+  if (!["upheld", "overturned"].includes(decision)) return response({ ok: false, error: "Appeal decision must be upheld or overturned." }, 400);
+  const timestamp = now();
+  const note = String(body.note ?? "").trim().slice(0, 2000);
+  await db.execute({
+    sql: "UPDATE agency_personnel_actions SET appeal_status = ?, appeal_reviewed_by = ?, appeal_review_note = ?, appeal_reviewed_at = ? WHERE id = ?",
+    args: [decision, discordId, note, timestamp, recordId]
+  });
+  await audit(db, discordId, "personnel.appeal.reviewed", "personnel_action", recordId, { decision });
+  return response({ ok: true, id: recordId, appealStatus: decision });
 }
 
 async function createPersonnelAction(request: Request, db: Db, env: GovernmentEnv, discordId: string, agencyId: string): Promise<Response> {
