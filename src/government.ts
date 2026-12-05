@@ -817,10 +817,18 @@ export async function handleGovernmentApi(
         return response({ ok: true, documents: all.rows });
       }
       const agencies = await db.execute({
-        sql: "SELECT agency_id FROM agency_memberships WHERE user_id = ? AND membership_status = 'active'",
+        sql: `SELECT am.agency_id, ar.permissions_json
+          FROM agency_memberships am
+          JOIN agency_roles ar ON ar.id = am.agency_role_id
+          WHERE am.user_id = ? AND am.membership_status = 'active'`,
         args: [`discord:${discordId}`]
       });
-      const agencyIds = agencies.rows.map(row => String(row.agency_id));
+      const agencyIds = agencies.rows.filter(row => {
+        try {
+          const values = JSON.parse(String(row.permissions_json ?? "[]")) as unknown;
+          return Array.isArray(values) && (values.includes("*") || values.includes("documents.read"));
+        } catch { return false; }
+      }).map(row => String(row.agency_id));
       let documents = [...result.rows];
       if (agencyIds.length) {
         const placeholders = agencyIds.map(() => "?").join(",");
