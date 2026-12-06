@@ -6,6 +6,7 @@ on:
     paths:
       - "src/**"
       - "migrations/**"
+      - "scripts/**"
       - "bot/**"
       - "public/**"
       - "wrangler.jsonc"
@@ -16,6 +17,8 @@ on:
     branches: [main]
     paths:
       - "src/**"
+      - "migrations/**"
+      - "scripts/**"
       - "bot/**"
       - "public/**"
       - "wrangler.jsonc"
@@ -37,7 +40,11 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - run: node scripts/check-migrations.mjs
+      - run: npm run build
       - run: npm run typecheck
+      - run: node scripts/check-cad.mjs
+      - run: node scripts/check-map.mjs
 
   deploy:
     if: github.event_name != 'pull_request'
@@ -53,6 +60,7 @@ jobs:
       DISCORD_CLIENT_ID: ${{ secrets.DISCORD_CLIENT_ID }}
       DISCORD_CLIENT_SECRET: ${{ secrets.DISCORD_CLIENT_SECRET }}
       SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+      PLATFORM_ADMIN_DISCORD_IDS: ${{ secrets.PLATFORM_ADMIN_DISCORD_IDS }}
       DISCORD_APPLICATION_ID: ${{ secrets.DISCORD_APPLICATION_ID }}
     steps:
       - name: Check out source
@@ -63,8 +71,21 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install
+      - name: Build government portal
+        run: npm run build
       - name: TypeScript validation
         run: npm run typecheck
+      - name: CAD live integration validation
+        run: node scripts/check-cad.mjs
+      - name: Official ER:LC map validation
+        run: node scripts/check-map.mjs
+      - name: Require database and platform administrator configuration
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Missing CLOUDFLARE_API_TOKEN"; exit 1; }
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "::error::Missing CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+          test -n "$TURSO_DATABASE_URL" || { echo "::error::Missing TURSO_DATABASE_URL; refusing to deploy the government APIs without their database."; exit 1; }
+          test -n "$TURSO_AUTH_TOKEN" || { echo "::error::Missing TURSO_AUTH_TOKEN; refusing to deploy the government APIs without database access."; exit 1; }
+          test -n "$PLATFORM_ADMIN_DISCORD_IDS" || { echo "::error::Missing PLATFORM_ADMIN_DISCORD_IDS; configure the initial government platform administrator before deployment."; exit 1; }
       - name: Report deployment configuration
         run: |
           if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
@@ -89,9 +110,16 @@ jobs:
           if [ -n "$DISCORD_CLIENT_SECRET" ]; then printf '%s' "$DISCORD_CLIENT_SECRET" | npx wrangler secret put DISCORD_CLIENT_SECRET --name gsrp-api; fi
           if [ -n "$SESSION_SECRET" ]; then printf '%s' "$SESSION_SECRET" | npx wrangler secret put SESSION_SECRET --name gsrp-api; fi
           if [ -n "$DISCORD_BOT_TOKEN" ]; then printf '%s' "$DISCORD_BOT_TOKEN" | npx wrangler secret put DISCORD_BOT_TOKEN --name gsrp-api; fi
+      - name: Install platform administrator allow-list
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.PLATFORM_ADMIN_DISCORD_IDS != '' }}
+        run: printf '%s' "$PLATFORM_ADMIN_DISCORD_IDS" | npx wrangler secret put PLATFORM_ADMIN_DISCORD_IDS --name gsrp-api
       - name: Install ER:LC server key on API Worker
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.ERLC_SERVER_KEY != '' }}
         run: printf '%s' "$ERLC_SERVER_KEY" | npx wrangler secret put ERLC_SERVER_KEY --name gsrp-api
+      - name: Verify database migrations against a clean database
+        run: node scripts/check-migrations.mjs
+      - name: Apply database migrations
+        run: npm run migrate
       - name: Deploy API, website, and CAD assets
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
         run: npx wrangler deploy --config wrangler.jsonc

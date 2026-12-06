@@ -18,13 +18,20 @@ const required = [
   '/api/v1/erlc/live',
   '/api/v1/map-image',
   'OFFICIAL ER:LC MAP',
-  'setInterval(refresh,15000)',
+  'setInterval(()=>{if(!document.hidden)refresh();},15000)',
+  'setInterval(()=>{if(!document.hidden)loadIncidents();},30000)',
+  'setInterval(()=>{if(!document.hidden)checkCadAccess();},120000)',
+  'document.addEventListener("visibilitychange"',
   'function bindMap(',
   'target.onwheel=e=>',
   '/api/v1/cad/incidents',
   'Close incident',
+  'postalCode',
+  'streetName',
+  'if(!incident.postalCode&&!incident.streetName)',
+  'Enter a postal code or street name for the incident location.',
   'id="close-incident"',
-  'ERLC_WORLD_COORDINATE_SPAN = 3121',
+  'ERLC_WORLD_COORDINATE_SPAN = 2048',
   'target.ondragstart=e=>{e.preventDefault();return false;}',
   'e.preventDefault();dragging=true',
   'loadMap();refresh();'
@@ -44,6 +51,7 @@ const forbidden = [
 ];
 const missing = required.filter(value => !html.includes(value));
 if (!api.includes("https://api.erlc.gg/maps/snow_postals.png")) missing.push("API uses official snow_postals.png");
+if (!api.includes("postal_code") || !api.includes("street_name") || !api.includes("coordinate_x") || !api.includes("coordinate_z")) missing.push("API persists incident postal, street and world-coordinate fields");
 const present = forbidden.filter(value => html.includes(value));
 if (missing.length) throw new Error("CAD is missing required live features: " + missing.join(", "));
 if (present.length) throw new Error("CAD still contains removed demo/selector content: " + present.join(", "));

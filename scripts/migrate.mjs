@@ -36,12 +36,36 @@ try {
       continue;
     }
 
-    const sql = await readFile(new URL(file, directory), "utf8");
+    let sql = await readFile(new URL(file, directory), "utf8");
+    if (version === "0002") {
+      // SQLite ALTER TABLE ADD COLUMN is not idempotent. A previous interrupted
+      // run may have applied the column but not recorded this migration.
+      const roleColumns = await client.execute("PRAGMA table_info(agency_roles)");
+      if (roleColumns.rows.some((row) => String(row.name) === "permissions_json")) {
+        sql = sql.replace(/ALTER TABLE agency_roles\s+ADD COLUMN permissions_json TEXT NOT NULL DEFAULT '\[\]';?\s*/i, "");
+      }
+      const personnelTable = await client.execute({
+        sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'agency_personnel_actions'"
+      });
+      if (personnelTable.rows.length) {
+        const personnelColumns = await client.execute("PRAGMA table_info(agency_personnel_actions)");
+        const existingColumns = new Set(personnelColumns.rows.map((row) => String(row.name)));
+        const additions = [
+          ["appeal_note", "TEXT NOT NULL DEFAULT ''"],
+          ["appealed_at", "TEXT"],
+          ["appeal_reviewed_by", "TEXT"],
+          ["appeal_review_note", "TEXT NOT NULL DEFAULT ''"],
+          ["appeal_reviewed_at", "TEXT"]
+        ];
+        for (const [name, definition] of additions) {
+          if (!existingColumns.has(name)) await client.execute(`ALTER TABLE agency_personnel_actions ADD COLUMN ${name} ${definition}`);
+        }
+      }
+    }
     console.log(`Applying migration ${version}: ${file}`);
 
-    // CREATE TABLE/INDEX statements use IF NOT EXISTS so a partially
-    // completed run can safely be retried. executeMultiple manages its own
-    // statement batch; do not wrap it in a separate transaction here.
+    // CREATE TABLE/INDEX statements use IF NOT EXISTS, and the one ALTER is
+    // checked above, so an interrupted migration can safely be retried.
     await client.executeMultiple(sql);
     await client.execute({
       sql: "INSERT INTO schema_migrations (version) VALUES (?)",
@@ -57,7 +81,10 @@ try {
   const requiredTables = [
     "users", "auth_identities", "platform_roles", "user_platform_roles",
     "agencies", "agency_roles", "agency_memberships", "units", "unit_members",
-    "incidents", "incident_agencies", "incident_assignments", "audit_logs"
+    "incidents", "incident_agencies", "incident_assignments", "audit_logs",
+    "government_documents", "government_document_versions", "government_document_comments",
+    "government_document_approvals", "agency_application_forms", "agency_applications",
+    "agency_personnel_actions"
   ];
   const tableResult = await client.execute(
     "SELECT name FROM sqlite_master WHERE type = 'table'"

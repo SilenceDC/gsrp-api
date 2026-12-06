@@ -1,3 +1,5 @@
+import { CollaborativeDocument } from "./collaborative-document";
+import { authorizeDocumentCollaboration, handleGovernmentApi } from "./government";
 import { createClient } from "@libsql/client/web";
 
 interface KVNamespace {
@@ -18,7 +20,12 @@ interface Env {
   DISCORD_GUILD_ID?: string;
   DISCORD_VERIFIED_ROLE_ID?: string;
   SESSION_SECRET?: string;
+  PLATFORM_ADMIN_DISCORD_IDS?: string;
   ERLC_SERVER_KEY?: string;
+  COLLABORATIVE_DOCUMENTS: {
+    idFromName(name: string): unknown;
+    get(id: unknown): { fetch(request: Request): Promise<Response> };
+  };
 }
 
 const json = (data: unknown, status = 200): Response =>
@@ -206,18 +213,67 @@ async function verificationCheck(request: Request, env: Env): Promise<Response> 
   return json({ ok: true, message: `Successfully verified Roblox account @${session.username}. Your Discord Verified role has been assigned.` });
 }
 
+async function fetchWithRetry(
+  input: RequestInfo | URL,
+  init: RequestInit,
+  attempts = 2,
+  timeoutMs = 9000
+): Promise<Response> {
+  let lastError: unknown = new Error("Upstream request failed.");
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      const response = await fetch(input, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      const retryable = response.status === 408 || response.status === 429 ||
+        response.status === 500 || response.status === 502 ||
+        response.status === 503 || response.status === 504;
+      if (!retryable || attempt === attempts - 1) return response;
+      try { await response.body?.cancel(); } catch {}
+      const retryAfter = Number(response.headers.get("retry-after") ?? "0");
+      const delay = Number.isFinite(retryAfter) && retryAfter > 0
+        ? Math.min(750, retryAfter * 1000)
+        : 250 * (attempt + 1);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    } catch (error) {
+      lastError = error;
+      if (attempt < attempts - 1) await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)));
+    }
+  }
+  throw lastError;
+}
+
 async function liveErlcData(env: Env): Promise<Response> {
   if (!env.ERLC_SERVER_KEY) {
     return json({ ok: false, error: "ER:LC server key is not configured on the GSRP API Worker." }, 503);
   }
 
+  const cacheKey = new Request("https://gsrp-cache.internal/api/v1/erlc/live");
   try {
-    const upstream = await fetch("https://api.erlc.gg/v2/server?Players=true&EmergencyCalls=true", {
-      headers: { "server-key": env.ERLC_SERVER_KEY, accept: "application/json" }
-    });
+    try {
+      const edgeCache = (caches as unknown as { default: Cache }).default;
+      const cached = await edgeCache.match(cacheKey);
+      if (cached) return cached;
+    } catch {
+      // The live feed continues without edge caching if Cache API is unavailable.
+    }
+
+    const upstream = await fetchWithRetry(
+      "https://api.erlc.gg/v2/server?Players=true&EmergencyCalls=true",
+      {
+        headers: { "server-key": env.ERLC_SERVER_KEY, accept: "application/json" }
+      },
+      2,
+      3000
+    );
 
     if (!upstream.ok) {
-      return json({ ok: false, error: "ER:LC rejected the live data request.", upstreamStatus: upstream.status }, 502);
+      const status = upstream.status;
+      return json({
+        ok: false,
+        error: status === 429 || status >= 500
+          ? "ER:LC is temporarily unavailable. The CAD will retry automatically."
+          : "ER:LC rejected the live data request.",
+        upstreamStatus: status
+      }, 502);
     }
 
     const payload = await upstream.json() as {
@@ -231,10 +287,10 @@ async function liveErlcData(env: Env): Promise<Response> {
     };
 
     if (payload.error || payload.message) {
-      return json({ ok: false, error: "ER:LC returned an API error." }, 502);
+      return json({ ok: false, error: "ER:LC returned an API error. The CAD will retry automatically." }, 502);
     }
 
-    return new Response(JSON.stringify({
+    const body = JSON.stringify({
       ok: true,
       fetchedAt: new Date().toISOString(),
       server: {
@@ -244,23 +300,29 @@ async function liveErlcData(env: Env): Promise<Response> {
       },
       players: Array.isArray(payload.Players) ? payload.Players : [],
       emergencyCalls: Array.isArray(payload.EmergencyCalls) ? payload.EmergencyCalls : []
-    }), {
+    });
+    const cachedResponse = new Response(body, {
       headers: {
         "content-type": "application/json; charset=utf-8",
-        "cache-control": "no-store",
+        "cache-control": "public, max-age=5, s-maxage=5",
         "x-content-type-options": "nosniff"
       }
     });
+    try {
+      const edgeCache = (caches as unknown as { default: Cache }).default;
+      await edgeCache.put(cacheKey, cachedResponse.clone());
+    } catch {}
+    return cachedResponse;
   } catch {
-    return json({ ok: false, error: "Could not contact the ER:LC API." }, 502);
+    return json({ ok: false, error: "Could not contact ER:LC. The CAD will retry automatically." }, 502);
   }
 }
 
 async function officialMapImage(): Promise<Response> {
   try {
-    const upstream = await fetch("https://api.erlc.gg/maps/snow_postals.png", {
+    const upstream = await fetchWithRetry("https://api.erlc.gg/maps/snow_postals.png", {
       headers: { accept: "image/png,image/*;q=0.9,*/*;q=0.8" }
-    });
+    }, 2, 10000);
 
     if (!upstream.ok) {
       return json({ ok: false, error: `ER:LC official map image returned HTTP ${upstream.status}.` }, 502);
@@ -287,9 +349,9 @@ async function officialMapImage(): Promise<Response> {
 
 async function officialMapImages(): Promise<Response> {
   try {
-    const upstream = await fetch("https://api.erlc.gg/maps", {
+    const upstream = await fetchWithRetry("https://api.erlc.gg/maps", {
       headers: { accept: "application/json" }
-    });
+    }, 2, 10000);
 
     if (!upstream.ok) {
       return json({ ok: false, error: "ER:LC official map list is temporarily unavailable." }, 502);
@@ -375,7 +437,7 @@ async function openCadDatabase(request: Request, env: Env): Promise<
       db.close();
       return { ok: false, response: json({ ok: false, error: "Verify your Roblox account before accessing shared CAD incidents." }, 403) };
     }
-    const schemaReady = await env.VERIFY_SESSIONS.get("cad-incidents-schema-v1");
+    const schemaReady = await env.VERIFY_SESSIONS.get("cad-incidents-location-v2");
     if (!schemaReady) {
       await db.execute(`CREATE TABLE IF NOT EXISTS cad_incidents (
         id TEXT PRIMARY KEY,
@@ -386,13 +448,22 @@ async function openCadDatabase(request: Request, env: Env): Promise<
         details TEXT NOT NULL DEFAULT '',
         map_x REAL NOT NULL,
         map_y REAL NOT NULL,
+        postal_code TEXT,
+        street_name TEXT,
+        coordinate_x REAL,
+        coordinate_z REAL,
         status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
         created_by TEXT NOT NULL,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       )`);
+      const columns = await db.execute("PRAGMA table_info(cad_incidents)");
+      const names = new Set(columns.rows.map(row => String(row.name)));
+      for (const [name, type] of [["postal_code", "TEXT"], ["street_name", "TEXT"], ["coordinate_x", "REAL"], ["coordinate_z", "REAL"]] as const) {
+        if (!names.has(name)) await db.execute(`ALTER TABLE cad_incidents ADD COLUMN ${name} ${type}`);
+      }
       await db.execute("CREATE INDEX IF NOT EXISTS idx_cad_incidents_status_created ON cad_incidents(status, created_at DESC)");
-      await env.VERIFY_SESSIONS.put("cad-incidents-schema-v1", "ready");
+      await env.VERIFY_SESSIONS.put("cad-incidents-location-v2", "ready");
     }
     return { ok: true, discordId, db };
   } catch (error) {
@@ -411,6 +482,10 @@ function incidentFromRow(row: Record<string, unknown>) {
     details: String(row.details ?? ""),
     x: Number(row.map_x),
     y: Number(row.map_y),
+    postalCode: row.postal_code == null ? "" : String(row.postal_code),
+    streetName: row.street_name == null ? "" : String(row.street_name),
+    coordinateX: row.coordinate_x == null ? null : Number(row.coordinate_x),
+    coordinateZ: row.coordinate_z == null ? null : Number(row.coordinate_z),
     status: String(row.status),
     createdAt: String(row.created_at)
   };
@@ -423,7 +498,7 @@ async function cadIncidents(request: Request, env: Env): Promise<Response> {
   try {
     if (request.method === "GET") {
       const result = await db.execute(
-        "SELECT id, title, priority, backup_required, backup_type, details, map_x, map_y, status, created_at FROM cad_incidents ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, created_at DESC LIMIT 200"
+        "SELECT id, title, priority, backup_required, backup_type, details, map_x, map_y, postal_code, street_name, coordinate_x, coordinate_z, status, created_at FROM cad_incidents ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, created_at DESC LIMIT 200"
       );
       return json({ ok: true, incidents: result.rows.map((row) => incidentFromRow(row as Record<string, unknown>)) });
     }
@@ -437,6 +512,10 @@ async function cadIncidents(request: Request, env: Env): Promise<Response> {
         details?: string;
         x?: number;
         y?: number;
+        postalCode?: string;
+        streetName?: string;
+        coordinateX?: number;
+        coordinateZ?: number;
       };
       try { body = await request.json() as typeof body; }
       catch { return json({ ok: false, error: "Invalid incident data." }, 400); }
@@ -448,23 +527,31 @@ async function cadIncidents(request: Request, env: Env): Promise<Response> {
       const details = String(body.details ?? "").trim();
       const x = Number(body.x);
       const y = Number(body.y);
+      const postalCode = String(body.postalCode ?? "").trim().slice(0, 12);
+      const streetName = String(body.streetName ?? "").trim().slice(0, 100);
+      const coordinateX = body.coordinateX === undefined ? null : Number(body.coordinateX);
+      const coordinateZ = body.coordinateZ === undefined ? null : Number(body.coordinateZ);
       if (!title || title.length > 90) return json({ ok: false, error: "Incident title must be between 1 and 90 characters." }, 400);
       if (!["low", "medium", "high"].includes(priority)) return json({ ok: false, error: "Choose a valid incident priority." }, 400);
       if (!CAD_BACKUP_TYPES.has(backupType)) return json({ ok: false, error: "Choose a valid backup type." }, 400);
       if (details.length > 180) return json({ ok: false, error: "Incident details must be 180 characters or fewer." }, 400);
+      if (!postalCode && !streetName) return json({ ok: false, error: "Enter a postal code or street name for the incident location." }, 400);
       if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 100 || y < 0 || y > 100) {
         return json({ ok: false, error: "Incident map position is invalid." }, 400);
+      }
+      if (body.coordinateX !== undefined && !Number.isFinite(coordinateX) || body.coordinateZ !== undefined && !Number.isFinite(coordinateZ)) {
+        return json({ ok: false, error: "Incident world coordinates must be finite numbers." }, 400);
       }
 
       const id = crypto.randomUUID();
       const createdAt = new Date().toISOString();
       await db.execute({
-        sql: "INSERT INTO cad_incidents (id, title, priority, backup_required, backup_type, details, map_x, map_y, status, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)",
-        args: [id, title, priority, backup ? 1 : 0, backupType, details, x, y, discordId, createdAt, createdAt]
+        sql: "INSERT INTO cad_incidents (id, title, priority, backup_required, backup_type, details, map_x, map_y, postal_code, street_name, coordinate_x, coordinate_z, status, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)",
+        args: [id, title, priority, backup ? 1 : 0, backupType, details, x, y, postalCode || null, streetName || null, coordinateX, coordinateZ, discordId, createdAt, createdAt]
       });
       return json({
         ok: true,
-        incident: { id, title, priority, backup, backupType, details, x, y, status: "open", createdAt }
+        incident: { id, title, priority, backup, backupType, details, x, y, postalCode, streetName, coordinateX, coordinateZ, status: "open", createdAt }
       }, 201);
     }
 
@@ -518,6 +605,8 @@ async function databaseStatus(env: Env): Promise<{
   }
 }
 
+export { CollaborativeDocument };
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -531,7 +620,7 @@ export default {
       const db = createClient({ url: env.TURSO_DATABASE_URL, authToken: env.TURSO_AUTH_TOKEN });
       try {
         const result = await db.execute({ sql: "SELECT roblox_username, roblox_user_id, verified_at FROM verified_accounts WHERE discord_id = ?", args: [discordId] });
-        return json({ ok: true, authenticated: true, verified: result.rows.length > 0, account: result.rows[0] ?? null });
+        return json({ ok: true, authenticated: true, discordId, verified: result.rows.length > 0, account: result.rows[0] ?? null });
       } finally { db.close(); }
     }
     if (request.method === "POST" && url.pathname === "/api/v1/verification/start") return verificationStart(request, env);
@@ -549,6 +638,24 @@ export default {
         timestamp: new Date().toISOString()
       });
     }
+
+    const collaborationMatch = url.pathname.match(/^\/api\/v1\/documents\/([A-Za-z0-9_-]{1,80})\/collaboration$/);
+    if (request.headers.get("Upgrade")?.toLowerCase() === "websocket" && collaborationMatch) {
+      const discordId = await readSession(request, env);
+      if (!discordId) return json({ ok: false, error: "Sign in with Discord to edit government documents." }, 401);
+      const documentId = collaborationMatch[1];
+      const permission = await authorizeDocumentCollaboration(env, discordId, documentId);
+      if (!permission.allowed) return json({ ok: false, error: permission.error }, permission.status);
+      const id = env.COLLABORATIVE_DOCUMENTS.idFromName(documentId);
+      const stub = env.COLLABORATIVE_DOCUMENTS.get(id);
+      const headers = new Headers(request.headers);
+      headers.set("x-gsrp-user", discordId);
+      headers.set("x-gsrp-document", documentId);
+      return stub.fetch(new Request(request, { headers }));
+    }
+
+    const governmentResponse = await handleGovernmentApi(request, env, await readSession(request, env));
+    if (governmentResponse) return governmentResponse;
 
     if (request.method === "GET" && url.pathname === "/api/v1/cad/access") {
       const access = await openCadDatabase(request, env);

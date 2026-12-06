@@ -4,13 +4,20 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "wrangler types && tsc --noEmit",
+    "build:government": "esbuild src/government-client.js --bundle --format=esm --minify --target=es2022 --outfile=public/government/app.js",
+    "build": "npm run build:government",
+    "migrate": "node scripts/migrate.mjs"
   },
   "dependencies": {
-    "@libsql/client": "^0.15.15"
+    "@libsql/client": "^0.15.15",
+    "y-protocols": "^1.0.6",
+    "lib0": "^0.2.114",
+    "yjs": "^13.6.27"
   },
   "devDependencies": {
     "typescript": "^5.7.3",
-    "wrangler": "^4.0.0"
+    "wrangler": "^4.0.0",
+    "esbuild": "^0.28.2"
   }
 }

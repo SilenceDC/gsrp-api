@@ -66,14 +66,33 @@ main{min-width:0}.topbar{height:70px;border-bottom:1px solid var(--line);display
 </div>
 </main>
 </div>
-<div class="modal-backdrop" id="incident-modal" role="dialog" aria-modal="true" aria-labelledby="incident-title"><div class="incident-modal"><div class="incident-modal-head"><h2 id="incident-title">Create incident</h2><button type="button" class="incident-modal-close" id="close-incident" aria-label="Close incident form">×</button></div><p>Set the incident location by clicking the map, then complete the details.</p><form id="incident-form"><div class="incident-form"><label class="full">Incident title<input name="title" maxlength="90" required placeholder="e.g. Traffic collision"></label><label>Priority<select name="priority"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High / Urgent</option></select></label><label class="checkline"><input type="checkbox" name="backup"> Backup required</label><label class="full">Backup type<select name="backupType"><option value="Police">Police units</option><option value="Fire / Rescue">Fire / Rescue</option><option value="EMS">EMS / Medical</option><option value="SWAT">SWAT</option><option value="Air support">Air support</option><option value="Multiple departments">Multiple departments</option><option value="Other">Other</option></select></label><label class="full">Details / location<input name="details" maxlength="180" placeholder="Optional notes or location description"></label></div><div class="incident-actions"><button type="button" id="cancel-incident">Cancel</button><button type="submit" class="primary">Save incident</button></div></form></div></div>
+<div class="modal-backdrop" id="incident-modal" role="dialog" aria-modal="true" aria-labelledby="incident-title"><div class="incident-modal"><div class="incident-modal-head"><h2 id="incident-title">Create incident</h2><button type="button" class="incident-modal-close" id="close-incident" aria-label="Close incident form">×</button></div><p>Set the incident location by clicking the map, then complete the details.</p><form id="incident-form"><div class="incident-form"><label class="full">Incident title<input name="title" maxlength="90" required placeholder="e.g. Traffic collision"></label><label>Priority<select name="priority"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High / Urgent</option></select></label><label class="checkline"><input type="checkbox" name="backup"> Backup required</label><label class="full">Backup type<select name="backupType"><option value="Police">Police units</option><option value="Fire / Rescue">Fire / Rescue</option><option value="EMS">EMS / Medical</option><option value="SWAT">SWAT</option><option value="Air support">Air support</option><option value="Multiple departments">Multiple departments</option><option value="Other">Other</option></select></label><label>Postal code<input name="postalCode" maxlength="12" placeholder="e.g. 403"></label><label>Street name<input name="streetName" maxlength="100" placeholder="e.g. Independence Parkway"></label><label class="full">Incident details<input name="details" maxlength="180" placeholder="Additional notes (optional)"></label></div><div class="incident-actions"><button type="button" id="cancel-incident">Cancel</button><button type="submit" class="primary">Save incident</button></div></form></div></div>
 <script>
 (function(){
 "use strict";
 const $=id=>document.getElementById(id);
-const state={server:null,players:[],calls:[],mapUrl:"",lastSuccess:0,loading:false,incidents:[],zoom:1,panX:0,panY:0,placingIncident:false,pendingIncidentPoint:null,cadAccess:false};
+const state={server:null,players:[],calls:[],mapUrl:"",lastSuccess:0,loading:false,incidents:[],zoom:1,panX:0,panY:0,placingIncident:false,pendingIncidentPoint:null,cadAccess:false,cadMigrationDone:false};
 const pageInfo={overview:["Overview","Government overview","Live server activity and field positions."],map:["Live Map","Live operations map","Live player positions and emergency-call locations."],players:["Players","Live player roster","Players currently connected to the ER:LC server."],calls:["Emergency Calls","Live emergency calls","Emergency calls currently active in ER:LC."]};
 function esc(value){return String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));}
+async function fetchRead(url,options={}){
+ let lastError;
+ for(let attempt=0;attempt<2;attempt++){
+  try{
+   const response=await fetch(url,{...options,signal:AbortSignal.timeout(8000)});
+   if(attempt===0&&(response.status===408||response.status===429||response.status===500||response.status===502||response.status===503||response.status===504)){
+    try{await response.body?.cancel();}catch{}
+    await new Promise(resolve=>setTimeout(resolve,200));
+    continue;
+   }
+   return response;
+  }catch(error){
+   lastError=error;
+   if(attempt===0)await new Promise(resolve=>setTimeout(resolve,150));
+  }
+ }
+ throw lastError||new Error("Request failed");
+}
+
 function setConnection(status,label){$("connection").className="connection "+status;$("connection-label").textContent=label;}
 function setCadAccess(status,message){
  const label=$("cad-access-label"),link=$("cad-auth");
@@ -86,9 +105,17 @@ function setCadAccess(status,message){
 }
 async function checkCadAccess(){
  try{
-  const response=await fetch("/api/v1/cad/access",{headers:{accept:"application/json"},cache:"no-store",signal:AbortSignal.timeout(10000)});
+  const response=await fetchRead("/api/v1/cad/access",{headers:{accept:"application/json"},cache:"no-store"});
   const payload=await response.json();
-  if(response.ok&&payload.canUseCad){state.cadAccess=true;setCadAccess("ready","SHARED INCIDENTS ONLINE");await migrateLegacyIncidents();await loadIncidents();return;}
+  if(response.ok&&payload.canUseCad){
+   const newlyEnabled=!state.cadAccess;
+   state.cadAccess=true;setCadAccess("ready","SHARED INCIDENTS ONLINE");
+   if(newlyEnabled){
+    if(!state.cadMigrationDone){await migrateLegacyIncidents();state.cadMigrationDone=true;}
+    await loadIncidents();
+   }
+   return;
+  }
   state.cadAccess=false;
   if(response.status===401)setCadAccess("signedout","SIGN IN TO SYNC INCIDENTS");
   else if(response.status===403)setCadAccess("unverified","ROBLOX VERIFICATION REQUIRED");
@@ -101,15 +128,20 @@ function parsePlayerId(player){const parts=String(player??"").split(":");return 
 function playerName(player){return String(player??"Unknown").split(":")[0];}
 function teamClass(team){const t=String(team??"").toLowerCase();if(t.includes("police"))return"police";if(t.includes("sheriff"))return"sheriff";if(t.includes("fire"))return"fire";if(t.includes("ems")||t.includes("medical"))return"ems";return"other";}
 function teamColor(team){return teamClass(team);}
-// ER:LC uses a centre-origin X/Z plane. The current official map is 5355px.
-// The coordinate-space span used by current ER:LC map integrations is 3121 units.
-// Convert game coordinates to image percentages instead of assuming 1:1 pixels.
+// ER:LC coordinates originate at the map centre; X increases right and Z down.
+// The current upstream snow_postals.png is 5355px square (measured in CI).
+// ER:LC's docs still state 3121px, so the upstream file is the runtime authority.
+// The world scale is calibrated against the documented (-420, 275) / postal 403 anchor.
 const ERLC_MAP_PIXELS = 5355;
-const ERLC_WORLD_COORDINATE_SPAN = 3121;
+const ERLC_WORLD_COORDINATE_SPAN = 2048;
 function coordinatePercent(x,z){
- const px=(ERLC_MAP_PIXELS/2)+(Number(x)*ERLC_MAP_PIXELS/ERLC_WORLD_COORDINATE_SPAN);
- const py=(ERLC_MAP_PIXELS/2)+(Number(z)*ERLC_MAP_PIXELS/ERLC_WORLD_COORDINATE_SPAN);
+ const imageScale=ERLC_MAP_PIXELS/ERLC_WORLD_COORDINATE_SPAN;
+ const px=(ERLC_MAP_PIXELS/2)+(Number(x)*imageScale);
+ const py=(ERLC_MAP_PIXELS/2)+(Number(z)*imageScale);
  return{x:Math.max(0,Math.min(100,(px/ERLC_MAP_PIXELS)*100)),y:Math.max(0,Math.min(100,(py/ERLC_MAP_PIXELS)*100))};
+}
+function worldCoordinate(percent){
+ return Math.round(((Number(percent)/100)-0.5)*ERLC_WORLD_COORDINATE_SPAN);
 }
 function playerPosition(player){const loc=player&&player.Location;if(!loc)return null;const x=Number(loc.LocationX),z=Number(loc.LocationZ);if(!Number.isFinite(x)||!Number.isFinite(z))return null;return coordinatePercent(x,z);}
 function callPosition(call){const p=call&&call.Position;if(!Array.isArray(p)||p.length<2)return null;const x=Number(p[0]),z=Number(p[1]);if(!Number.isFinite(x)||!Number.isFinite(z))return null;return coordinatePercent(x,z);}
@@ -127,7 +159,7 @@ function openIncidentModal(point){state.pendingIncidentPoint=point;$("incident-m
 function closeIncidentModal(){$("incident-modal").classList.remove("open");state.pendingIncidentPoint=null;}
 function renderIncidents(){
  const list=$("incidents-list");if(!list)return;
- list.innerHTML=state.incidents.length?state.incidents.slice().reverse().map(i=>'<div class="incident-row"><div><strong>'+esc(i.title)+'</strong><small>'+esc(i.details||"Map location marked")+' • '+new Date(i.createdAt).toLocaleString()+'</small></div><div class="incident-badges"><span class="incident-badge '+esc(i.priority)+'">'+esc(i.priority)+'</span><span class="incident-badge">'+(i.backup?'Backup: '+esc(i.backupType):'No backup')+'</span><span class="incident-badge '+(i.status==="resolved"?"resolved":"")+'">'+esc(i.status||"open")+'</span>'+(i.status==="resolved"?"":'<button type="button" data-resolve="'+esc(i.id)+'">Close incident</button>')+'</div></div>').join(""):'<div class="empty">No shared incidents are currently open.</div>';
+ list.innerHTML=state.incidents.length?state.incidents.slice().reverse().map(i=>'<div class="incident-row"><div><strong>'+esc(i.title)+'</strong><small>'+esc([i.streetName,i.postalCode?"Postal "+i.postalCode:"",i.details].filter(Boolean).join(" • ")||"Map location marked")+' • '+new Date(i.createdAt).toLocaleString()+'</small></div><div class="incident-badges"><span class="incident-badge '+esc(i.priority)+'">'+esc(i.priority)+'</span><span class="incident-badge">'+(i.backup?'Backup: '+esc(i.backupType):'No backup')+'</span><span class="incident-badge '+(i.status==="resolved"?"resolved":"")+'">'+esc(i.status||"open")+'</span>'+(i.status==="resolved"?"":'<button type="button" data-resolve="'+esc(i.id)+'">Close incident</button>')+'</div></div>').join(""):'<div class="empty">No shared incidents are currently open.</div>';
 }
 async function migrateLegacyIncidents(){
  let legacy=[];
@@ -140,7 +172,7 @@ async function migrateLegacyIncidents(){
    const response=await fetch("/api/v1/cad/incidents",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({
     title:String(item.title||"").slice(0,90),priority:["low","medium","high"].includes(item.priority)?item.priority:"medium",
     backup:item.backup===true,backupType:allowedBackups.includes(item.backupType)?item.backupType:"Police",
-    details:String(item.details||"").slice(0,180),x:Number(item.x),y:Number(item.y)
+    details:String(item.details||"").slice(0,180),postalCode:String(item.postalCode||"").slice(0,12),streetName:String(item.streetName||"").slice(0,100),x:Number(item.x),y:Number(item.y)
    }),signal:AbortSignal.timeout(10000)});
    if(!response.ok)throw new Error("migration failed");
   }catch{leftovers.push(item);}
@@ -150,7 +182,7 @@ async function migrateLegacyIncidents(){
 async function loadIncidents(){
  if(!state.cadAccess)return;
  try{
-  const response=await fetch("/api/v1/cad/incidents",{headers:{accept:"application/json"},cache:"no-store",signal:AbortSignal.timeout(10000)});
+  const response=await fetchRead("/api/v1/cad/incidents",{headers:{accept:"application/json"},cache:"no-store"});
   const payload=await response.json();
   if(!response.ok||!payload.ok)throw new Error(payload.error||"Could not load shared incidents.");
   state.incidents=Array.isArray(payload.incidents)?payload.incidents:[];
@@ -173,7 +205,7 @@ function bindMap(target){
  target.ondragstart=e=>{e.preventDefault();return false;};
  target.onpointerdown=e=>{if(e.target.closest(".map-controls"))return;if(e.button!==0)return;e.preventDefault();dragging=true;moved=false;startX=e.clientX;startY=e.clientY;originX=state.panX;originY=state.panY;target.classList.add("dragging");try{target.setPointerCapture(e.pointerId);}catch{}};
  target.onpointermove=e=>{if(!dragging)return;e.preventDefault();const dx=e.clientX-startX,dy=e.clientY-startY;if(Math.abs(dx)+Math.abs(dy)>4)moved=true;if(moved){state.panX=originX+dx;state.panY=originY+dy;applyMapTransform($("map-full"));applyMapTransform($("map-preview"));}};
- target.onpointerup=e=>{if(!dragging)return;e.preventDefault();dragging=false;target.classList.remove("dragging");if(!moved&&state.placingIncident){const stage=target.querySelector(".map-stage");const rect=stage.getBoundingClientRect();const point={x:Math.max(0,Math.min(100,(e.clientX-rect.left)/rect.width*100)),y:Math.max(0,Math.min(100,(e.clientY-rect.top)/rect.height*100))};state.placingIncident=false;$("start-incident").classList.remove("active");$("start-incident").textContent="＋ Create incident";openIncidentModal(point);}};
+ target.onpointerup=e=>{if(!dragging)return;e.preventDefault();dragging=false;target.classList.remove("dragging");if(!moved&&state.placingIncident){const stage=target.querySelector(".map-stage");const rect=stage.getBoundingClientRect();const point={x:Math.max(0,Math.min(100,(e.clientX-rect.left)/rect.width*100)),y:Math.max(0,Math.min(100,(e.clientY-rect.top)/rect.height*100))};point.coordinateX=worldCoordinate(point.x);point.coordinateZ=worldCoordinate(point.y);state.placingIncident=false;$("start-incident").classList.remove("active");$("start-incident").textContent="＋ Create incident";openIncidentModal(point);}};
  target.onpointercancel=()=>{dragging=false;target.classList.remove("dragging");};
  target.onwheel=e=>{
   e.preventDefault();
@@ -195,7 +227,7 @@ function renderCalls(){const calls=visibleCalls();$("call-count").textContent=St
 function renderPlayers(){const players=visiblePlayers();$("player-count").textContent=String(state.players.length);$("map-player-count").textContent=state.players.filter(playerPosition).length+" players plotted";const rows=players.map(p=>{const loc=p.Location||{};return '<tr><td><span class="player-name">'+esc(playerName(p.Player))+'</span></td><td>'+esc(p.Callsign||"—")+'</td><td>'+esc(p.Team||"Unknown")+'</td><td>'+esc(loc.PostalCode||"—")+'</td><td>'+esc([loc.BuildingNumber,loc.StreetName].filter(Boolean).join(" ")||"—")+'</td></tr>';}).join("");$("players-table").innerHTML=rows||'<tr><td colspan="5" class="empty">No players match this search.</td></tr>';const duty=state.players.filter(p=>String(p.Team||"").toLowerCase()!=="civilian").slice(0,8);$("overview-players").innerHTML=duty.length?duty.map(p=>'<div class="list-item"><div><strong>'+esc(playerName(p.Player))+'</strong><small>'+esc(p.Team||"Unknown")+'</small></div><div class="list-meta">'+esc(p.Callsign||"On duty")+'</div></div>').join(""):'<div class="empty">No non-civilian players are currently online.</div>';}
 function render(){const server=state.server||{};$("stat-players").textContent=String(server.CurrentPlayers??state.players.length);$("stat-calls").textContent=String(state.calls.length);$("stat-teams").textContent=String(new Set(state.players.filter(p=>String(p.Team||"").trim().toLowerCase()!=="civilian").map(p=>String(p.Team||"").trim()).filter(Boolean).map(team=>team.toLowerCase())).size);$("server-name").textContent=server.Name||"ER:LC private server";$("last-updated").textContent="Updated "+new Date(state.lastSuccess).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"});renderMap($("map-preview"));renderMap($("map-full"));renderPlayers();renderCalls();renderIncidents();}
 function loadMap(){state.mapUrl="/api/v1/map-image";renderMap($("map-preview"));renderMap($("map-full"));}
-async function refresh(){if(state.loading)return;state.loading=true;try{const response=await fetch("/api/v1/erlc/live",{headers:{accept:"application/json"},cache:"no-store",signal:AbortSignal.timeout(10000)});const payload=await response.json();if(!response.ok||!payload.ok)throw new Error(payload.error||"ER:LC API request failed.");state.server=payload.server||{};state.players=Array.isArray(payload.players)?payload.players:[];state.calls=Array.isArray(payload.emergencyCalls)?payload.emergencyCalls:[];state.lastSuccess=Date.now();setConnection("online","ER:LC CONNECTED");render();}catch(error){setConnection("error","ER:LC CONNECTION ERROR");if(!state.lastSuccess){$("map-preview").innerHTML='<div class="map-state">'+esc(error.message||"Unable to load ER:LC data.")+'</div>';$("map-full").innerHTML='<div class="map-state">'+esc(error.message||"Unable to load ER:LC data.")+'</div>';$("overview-players").innerHTML='<div class="empty">ER:LC data is unavailable.</div>';$("overview-calls").innerHTML='<div class="empty">ER:LC data is unavailable.</div>';$("players-table").innerHTML='<tr><td colspan="5" class="empty">ER:LC data is unavailable.</td></tr>';$("calls-list").innerHTML='<div class="empty">ER:LC data is unavailable.</div>';}}finally{state.loading=false;}}
+async function refresh(){if(state.loading)return;state.loading=true;try{const response=await fetchRead("/api/v1/erlc/live",{headers:{accept:"application/json"},cache:"no-store"});const payload=await response.json();if(!response.ok||!payload.ok)throw new Error(payload.error||"ER:LC API request failed.");state.server=payload.server||{};state.players=Array.isArray(payload.players)?payload.players:[];state.calls=Array.isArray(payload.emergencyCalls)?payload.emergencyCalls:[];state.lastSuccess=Date.now();setConnection("online","ER:LC CONNECTED");render();}catch(error){setConnection("error","ER:LC CONNECTION ERROR");if(!state.lastSuccess){$("map-preview").innerHTML='<div class="map-state">'+esc(error.message||"Unable to load ER:LC data.")+'</div>';$("map-full").innerHTML='<div class="map-state">'+esc(error.message||"Unable to load ER:LC data.")+'</div>';$("overview-players").innerHTML='<div class="empty">ER:LC data is unavailable.</div>';$("overview-calls").innerHTML='<div class="empty">ER:LC data is unavailable.</div>';$("players-table").innerHTML='<tr><td colspan="5" class="empty">ER:LC data is unavailable.</td></tr>';$("calls-list").innerHTML='<div class="empty">ER:LC data is unavailable.</div>';}}finally{state.loading=false;}}
 $("start-incident").addEventListener("click",()=>{state.placingIncident=!state.placingIncident;$("start-incident").classList.toggle("active",state.placingIncident);$("start-incident").textContent=state.placingIncident?"Click map to place…":"＋ Create incident";});
 $("cancel-incident").addEventListener("click",closeIncidentModal);
 $("close-incident").addEventListener("click",closeIncidentModal);
@@ -203,8 +235,9 @@ $("incident-modal").addEventListener("click",e=>{if(e.target===$("incident-modal
 $("incident-form").addEventListener("submit",async e=>{
  e.preventDefault();if(!state.pendingIncidentPoint||!state.cadAccess)return;
  const form=e.currentTarget,submitButton=form.querySelector('button[type="submit"]'),data=new FormData(form);
- const incident={title:String(data.get("title")||"").trim(),priority:String(data.get("priority")||"medium"),backup:data.get("backup")==="on",backupType:String(data.get("backupType")||"Police"),details:String(data.get("details")||"").trim(),x:state.pendingIncidentPoint.x,y:state.pendingIncidentPoint.y};
+ const incident={title:String(data.get("title")||"").trim(),priority:String(data.get("priority")||"medium"),backup:data.get("backup")==="on",backupType:String(data.get("backupType")||"Police"),details:String(data.get("details")||"").trim(),postalCode:String(data.get("postalCode")||"").trim(),streetName:String(data.get("streetName")||"").trim(),coordinateX:state.pendingIncidentPoint.coordinateX,coordinateZ:state.pendingIncidentPoint.coordinateZ,x:state.pendingIncidentPoint.x,y:state.pendingIncidentPoint.y};
  if(!incident.title)return;
+ if(!incident.postalCode&&!incident.streetName){alert("Enter a postal code or street name for the incident location.");return;}
  submitButton.disabled=true;submitButton.textContent="Saving…";
  try{
   const response=await fetch("/api/v1/cad/incidents",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(incident),signal:AbortSignal.timeout(10000)});
@@ -218,7 +251,11 @@ document.addEventListener("click",event=>{const resolve=event.target.closest("[d
 document.addEventListener("click",event=>{const action=event.target.closest("[data-map-action]");if(action){const type=action.dataset.mapAction;if(type==="in")state.zoom=Math.min(5,state.zoom*1.25);else if(type==="out")state.zoom=Math.max(0.75,state.zoom/1.25);else{state.zoom=1;state.panX=0;state.panY=0;}applyMapTransform($("map-full"));applyMapTransform($("map-preview"));}});
 document.addEventListener("click",event=>{const button=event.target.closest("[data-view]");if(button)setView(button.dataset.view);});
 $("search").addEventListener("input",()=>{renderPlayers();renderCalls();});
-setView("overview");loadMap();refresh();checkCadAccess();setInterval(refresh,15000);setInterval(loadIncidents,8000);setInterval(checkCadAccess,60000);
+setView("overview");loadMap();refresh();checkCadAccess();
+setInterval(()=>{if(!document.hidden)refresh();},15000);
+setInterval(()=>{if(!document.hidden)loadIncidents();},30000);
+setInterval(()=>{if(!document.hidden)checkCadAccess();},120000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){refresh();checkCadAccess();loadIncidents();}});
 })();
 </script>
 </body>
