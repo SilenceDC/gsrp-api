@@ -15,18 +15,24 @@ if (width !== 5355 || height !== 5355) {
   throw new Error("Current api.erlc.gg/maps/snow_postals.png returned unexpected dimensions: " + width + "x" + height + "; expected 5355x5355.");
 }
 
-const cad = await readFile(new URL("../public/cad/index.html", import.meta.url), "utf8");
-if (!cad.includes("const ERLC_WORLD_COORDINATE_SPAN = 2048;")) {
-  throw new Error("CAD does not use the calibrated 2048-unit ER:LC world span.");
+// The projection lives in public/cad/cad-core.js. The shipped default scale is unchanged and
+// unverified: this guards against it moving by accident, not against it being right.
+const coreSource = await readFile(new URL("../public/cad/cad-core.js", import.meta.url), "utf8");
+if (!coreSource.includes("const DEFAULT_WORLD_SPAN = 2048;") || !coreSource.includes("const MAP_PIXELS = 5355;")) {
+  throw new Error("CAD core no longer uses the documented 5355px map with the shipped 2048-unit default span.");
 }
-const coordinateScale = width / 2048;
-const postal403 = {
-  x: ((width / 2 - 420 * coordinateScale) / width) * 100,
-  y: ((height / 2 + 275 * coordinateScale) / height) * 100
-};
+// cad-core.js is a classic browser script, so evaluate it rather than require() it (package type is "module").
+const coreModule = { exports: {} };
+new Function("module", "exports", coreSource)(coreModule, coreModule.exports);
+const core = coreModule.exports;
+const centre = core.project(core.defaultTransform(), 0, 0);
+if (Math.abs(centre.x - 50) > 1e-6 || Math.abs(centre.y - 50) > 1e-6) throw new Error("The ER:LC origin must be the centre of the map.");
+if (!(core.project(core.defaultTransform(), 100, 0).x > 50 && core.project(core.defaultTransform(), 0, 100).y > 50)) {
+  throw new Error("Positive X must go right and positive Z must go down.");
+}
+const postal403 = core.project(core.defaultTransform(), -420, 275);
 if (Math.abs(postal403.x - 29.5) > 0.1 || Math.abs(postal403.y - 63.4) > 0.1) {
-  throw new Error("Documented postal 403 calibration anchor moved unexpectedly: " + JSON.stringify(postal403));
+  throw new Error("Documented postal 403 anchor moved unexpectedly under the default scale: " + JSON.stringify(postal403));
 }
 console.log("Verified live upstream snow_postals.png: " + width + "x" + height + "px.");
-console.log("Calibrated documented (-420, 275) / postal 403 anchor: " +
-  postal403.x.toFixed(2) + "%, " + postal403.y.toFixed(2) + "%.");
+console.log("Default (unverified) scale places (-420, 275) / postal 403 at " + postal403.x.toFixed(2) + "%, " + postal403.y.toFixed(2) + "%.");
