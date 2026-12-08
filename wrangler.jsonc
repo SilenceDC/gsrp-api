@@ -39,6 +39,10 @@
       {
         "name": "COLLABORATIVE_DOCUMENTS",
         "class_name": "CollaborativeDocument"
+      },
+      {
+        "name": "ERLC_LIVE_FEED",
+        "class_name": "ErlcLiveFeed"
       }
     ]
   },
@@ -47,6 +51,12 @@
       "tag": "v1-collaborative-documents",
       "new_sqlite_classes": [
         "CollaborativeDocument"
+      ]
+    },
+    {
+      "tag": "v2-erlc-live-feed",
+      "new_sqlite_classes": [
+        "ErlcLiveFeed"
       ]
     }
   ]
