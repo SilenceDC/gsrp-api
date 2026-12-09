@@ -385,7 +385,8 @@ async function handlePersonnelInteraction(interaction: Interaction, env: Env, ct
 async function handleInteraction(interaction: Interaction, env: Env, ctx: WorkerExecutionContext): Promise<Response> {
   const discordId = interaction.member?.user?.id ?? interaction.user?.id;
   if (!discordId) return json(response("Could not identify your Discord account."));
-  if (interaction.type === 2 && ["connect", "promotion", "infraction"].includes(String(interaction.data?.name))) return handlePersonnelInteraction(interaction, env, ctx, discordId);\n  if (interaction.guild_id !== env.DISCORD_GUILD_ID) return json(response("Verification is only available in the GSRP test server."));
+  if (interaction.type === 2 && ["connect", "promotion", "infraction"].includes(String(interaction.data?.name))) return handlePersonnelInteraction(interaction, env, ctx, discordId);
+  if (interaction.guild_id !== env.DISCORD_GUILD_ID) return json(response("Verification is only available in the GSRP test server."));
   if (interaction.type === 2 && interaction.data?.name?.startsWith("erlc-")) {
     const configuredRoles = (env.DISCORD_ERLC_ALLOWED_ROLE_IDS ?? "").split(",").map((role) => role.trim()).filter(Boolean);
     const memberRoles = interaction.member?.roles ?? [];
