@@ -15,17 +15,18 @@ if (width !== 5355 || height !== 5355) {
   throw new Error("Current api.erlc.gg/maps/snow_postals.png returned unexpected dimensions: " + width + "x" + height + "; expected 5355x5355.");
 }
 
-// EXPERIMENT: the CAD currently maps 1 ER:LC world unit to 1 map pixel (span 5355).
-// This span is unverified; the earlier 2048 span was derived from a single documented anchor.
+// ER:LC's documented coordinate space spans 3121 units; the current map raster is 5355px.
+// Convert each world unit to raster pixels using the measured image width.
 const cad = await readFile(new URL("../public/cad/index.html", import.meta.url), "utf8");
-if (!cad.includes("const ERLC_WORLD_COORDINATE_SPAN = 5355;")) {
-  throw new Error("CAD does not use the 5355-unit ER:LC world span under test.");
+if (!cad.includes("const ERLC_WORLD_COORDINATE_SPAN = 3121;")) {
+  throw new Error("CAD does not use ER:LC’s documented 3121-unit world span.");
 }
-const coordinateScale = width / 5355;
-const postal403 = {
-  x: ((width / 2 - 420 * coordinateScale) / width) * 100,
-  y: ((height / 2 + 275 * coordinateScale) / height) * 100
+const coordinateScale = width / 3121;
+const exampleCoordinate = { x: 1084.965, z: 2302.28 };
+const examplePosition = {
+  x: (exampleCoordinate.x * coordinateScale / width) * 100,
+  y: (exampleCoordinate.z * coordinateScale / height) * 100
 };
 console.log("Verified live upstream snow_postals.png: " + width + "x" + height + "px.");
-console.log("Documented (-420, 275) / postal 403 reference plots at " +
-  postal403.x.toFixed(2) + "%, " + postal403.y.toFixed(2) + "% (informational, not asserted).");
+console.log("ER:LC example coordinate (" + exampleCoordinate.x + ", " + exampleCoordinate.z +
+  ") maps to " + examplePosition.x.toFixed(2) + "%, " + examplePosition.y.toFixed(2) + "%." );
