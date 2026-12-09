@@ -259,8 +259,11 @@ function parseRetryAfterSeconds(response: Response, body?: { retry_after?: unkno
 }
 
 function recommendedLiveRefreshSeconds(response: Response): number {
-  const remaining = Number(response.headers.get("x-ratelimit-remaining"));
-  const reset = Number(response.headers.get("x-ratelimit-reset"));
+  const remainingHeader = response.headers.get("x-ratelimit-remaining");
+  if (!remainingHeader) return LIVE_CACHE_SECONDS;
+  const remaining = Number(remainingHeader);
+  const resetHeader = response.headers.get("x-ratelimit-reset");
+  const reset = resetHeader ? Number(resetHeader) : Number.NaN;
   if (Number.isFinite(remaining)) {
     if (remaining <= 1 && Number.isFinite(reset) && reset > 0) {
       const resetAtMs = reset > 1_000_000_000_000 ? reset : reset * 1000;
