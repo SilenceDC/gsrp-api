@@ -628,7 +628,8 @@ export default {
       const db = createClient({ url: env.TURSO_DATABASE_URL, authToken: env.TURSO_AUTH_TOKEN });
       try {
         const result = await db.execute({ sql: "SELECT roblox_username, roblox_user_id, verified_at FROM verified_accounts WHERE discord_id = ?", args: [discordId] });
-        const platformAdmin = (env.PLATFORM_ADMIN_DISCORD_IDS ?? "").split(",").map(value => value.trim()).filter(Boolean).includes(discordId);\n        return json({ ok: true, authenticated: true, discordId, platformAdmin, verified: result.rows.length > 0, account: result.rows[0] ?? null });
+        const platformAdmin = (env.PLATFORM_ADMIN_DISCORD_IDS ?? "").split(",").map(value => value.trim()).filter(Boolean).includes(discordId);
+        return json({ ok: true, authenticated: true, discordId, platformAdmin, verified: result.rows.length > 0, account: result.rows[0] ?? null });
       } finally { db.close(); }
     }
     if (request.method === "POST" && url.pathname === "/api/v1/verification/start") return verificationStart(request, env);
@@ -662,7 +663,10 @@ export default {
       return stub.fetch(new Request(request, { headers }));
     }
 
-    const discordId = await readSession(request, env);\n    const botAdminResponse = await handleBotAdminApi(request, env, discordId);\n    if (botAdminResponse) return botAdminResponse;\n    const governmentResponse = await handleGovernmentApi(request, env, discordId);
+    const discordId = await readSession(request, env);
+    const botAdminResponse = await handleBotAdminApi(request, env, discordId);
+    if (botAdminResponse) return botAdminResponse;
+    const governmentResponse = await handleGovernmentApi(request, env, discordId);
     if (governmentResponse) return governmentResponse;
 
     if (request.method === "GET" && url.pathname === "/api/v1/cad/access") {
