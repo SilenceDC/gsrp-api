@@ -31,6 +31,7 @@ type Interaction = {
   user?: { id?: string };
   data?: {
     name?: string;
+    options?: Array<{ name?: string; value?: string | number; type?: number }>;
     custom_id?: string;
     components?: Array<{ components?: Array<{ custom_id?: string; value?: string }> }>;
   };
@@ -286,10 +287,105 @@ async function erlcCommandReply(name: string, env: Env): Promise<string> {
   throw new Error("Unknown ER:LC command.");
 }
 
+const GSRP_DEPARTMENTS = ["GSP", "EMS", "Sheriffs Office", "Security Company", "Homeland Security", "FBI", "Fire Department", "US Marshalls"] as const;
+const INFRACTION_TYPES = ["Verbal Warning", "Written Warning", "Suspension", "Demotion", "Other"] as const;
+function interactionOptions(interaction: Interaction): Record<string, string> {
+  return Object.fromEntries((interaction.data?.options ?? []).map(item => [String(item.name ?? ""), String(item.value ?? "")]));
+}
+function privateReply(content: string): Response {
+  return json({ type: 4, data: { content, flags: 64 } });
+}
+async function discordGuildName(env: Env, guildId: string): Promise<string> {
+  if (!env.DISCORD_BOT_TOKEN) throw new Error("The bot is not configured for server setup yet.");
+  const response = await fetch(`https://discord.com/api/v10/guilds/${guildId}`, { headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, accept: "application/json" } });
+  if (!response.ok) throw new Error("Could not verify this Discord server with the bot.");
+  const payload = await response.json() as { name?: string };
+  return String(payload.name ?? "Discord server").slice(0, 100);
+}
+async function requestGuildConnection(interaction: Interaction, env: Env, discordId: string): Promise<string> {
+  if (!interaction.guild_id || !env.TURSO_DATABASE_URL || !env.TURSO_AUTH_TOKEN) throw new Error("Server setup is unavailable.");
+  const flags = BigInt(interaction.member?.permissions ?? "0");
+  if ((flags & 8n) !== 8n) throw new Error("A server administrator must run /connect.");
+  if (!env.DISCORD_BOT_TOKEN) throw new Error("The bot cannot confirm its server connection right now.");
+  const guildId = interaction.guild_id;
+  const guildName = await discordGuildName(env, guildId);
+  const db = createClient({ url: env.TURSO_DATABASE_URL, authToken: env.TURSO_AUTH_TOKEN });
+  try {
+    const existing = await db.execute({ sql: "SELECT setup_status FROM discord_guild_setups WHERE guild_id = ?", args: [guildId] });
+    if (existing.rows.length && String(existing.rows[0].setup_status) === "active") return `**${guildName}** is already connected. The owner can manage it from the private GSRP dashboard.`;
+    await db.execute({
+      sql: `INSERT INTO discord_guild_setups (guild_id, guild_name, setup_status, requested_by_discord_id, created_at, updated_at)
+        VALUES (?, ?, 'pending', ?, ?, ?)
+        ON CONFLICT(guild_id) DO UPDATE SET guild_name = excluded.guild_name, setup_status = 'pending', requested_by_discord_id = excluded.requested_by_discord_id, updated_at = excluded.updated_at
+        WHERE discord_guild_setups.setup_status != 'active'`,
+      args: [guildId, guildName, discordId, new Date().toISOString(), new Date().toISOString()]
+    });
+    return `Setup request recorded for **${guildName}**. The GSRP owner must confirm it in the private dashboard before promotion and infraction commands can be used.`;
+  } finally { db.close(); }
+}
+async function createPersonnelEmbed(interaction: Interaction, env: Env, discordId: string, action: "promotion" | "infraction"): Promise<string> {
+  const guildId = interaction.guild_id;
+  if (!guildId || !env.TURSO_DATABASE_URL || !env.TURSO_AUTH_TOKEN || !env.DISCORD_BOT_TOKEN) throw new Error("Personnel logging is not configured.");
+  const options = interactionOptions(interaction);
+  const targetId = options.person;
+  const department = options.department;
+  const reason = options.reason?.trim();
+  if (!/^\d{17,20}$/.test(targetId) || !GSRP_DEPARTMENTS.includes(department as typeof GSRP_DEPARTMENTS[number]) || !reason || reason.length > 1000) throw new Error("Choose a valid member, department, and reason.");
+  if (action === "promotion" && (!options.new_rank?.trim() || options.new_rank.length > 80 || options.previous_rank?.length > 80)) throw new Error("Enter a new rank (80 characters or fewer).");
+  if (action === "infraction" && !INFRACTION_TYPES.includes(options.infraction_type as typeof INFRACTION_TYPES[number])) throw new Error("Choose a valid infraction type.");
+  const permission = action === "promotion" ? "promotion.create" : "infraction.create";
+  const channelColumn = action === "promotion" ? "promotion_channel_id" : "infraction_channel_id";
+  const db = createClient({ url: env.TURSO_DATABASE_URL, authToken: env.TURSO_AUTH_TOKEN });
+  let channelId = "";
+  try {
+    const setup = await db.execute({ sql: `SELECT setup_status, ${channelColumn} AS channel_id FROM discord_guild_setups WHERE guild_id = ? LIMIT 1`, args: [guildId] });
+    if (!setup.rows.length || String(setup.rows[0].setup_status) !== "active") throw new Error("This server has not been confirmed in the GSRP owner dashboard yet.");
+    channelId = String(setup.rows[0].channel_id ?? "");
+    if (!channelId) throw new Error("The owner has not chosen this log channel yet.");
+    const grants = await db.execute({ sql: "SELECT role_id FROM discord_guild_role_permissions WHERE guild_id = ? AND permission = ?", args: [guildId, permission] });
+    const memberRoles = interaction.member?.roles ?? [];
+    if (!grants.rows.some(row => memberRoles.includes(String(row.role_id)))) throw new Error(`Your Discord roles are not allowed to create ${action} records in this server.`);
+  } finally { db.close(); }
+  const fields: Array<{ name: string; value: string; inline?: boolean }> = [
+    { name: "Department", value: department, inline: true },
+    { name: "Member", value: `<@${targetId}>`, inline: true }
+  ];
+  if (action === "promotion") {
+    fields.push({ name: "Previous rank", value: options.previous_rank?.trim() || "Not specified", inline: true });
+    fields.push({ name: "New rank", value: options.new_rank.trim(), inline: true });
+  } else {
+    fields.push({ name: "Infraction", value: options.infraction_type, inline: true });
+  }
+  fields.push({ name: "Reason", value: reason, inline: false }, { name: "Recorded by", value: `<@${discordId}>`, inline: true });
+  const title = action === "promotion" ? "Promotion recorded" : "Infraction recorded";
+  const response = await fetch(`https://discord.com/api/v10/channels/${channelId}/messages`, {
+    method: "POST",
+    headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, "content-type": "application/json" },
+    body: JSON.stringify({ embeds: [{ title, color: action === "promotion" ? 0x42c99a : 0xf47777, fields, timestamp: new Date().toISOString(), footer: { text: `GSRP Personnel Log • ${department}` } }], allowed_mentions: { parse: [] } })
+  });
+  if (!response.ok) throw new Error(`Discord could not post the embed (HTTP ${response.status}). Check that the bot can view the log channel and has Send Messages and Embed Links permissions.`);
+  return `Your ${action} record for <@${targetId}> was posted in the configured ${action} log channel. The embed in Discord is the personnel log; this action was not written to Turso.`;
+}
+async function handlePersonnelInteraction(interaction: Interaction, env: Env, ctx: WorkerExecutionContext, discordId: string): Promise<Response> {
+  const name = interaction.data?.name;
+  if (interaction.type !== 2 || !["connect", "promotion", "infraction"].includes(String(name))) return privateReply("Unknown personnel command.");
+  ctx.waitUntil((async () => {
+    try {
+      const result = name === "connect"
+        ? await requestGuildConnection(interaction, env, discordId)
+        : await createPersonnelEmbed(interaction, env, discordId, name as "promotion" | "infraction");
+      await editOriginal(interaction, result);
+    } catch (error) {
+      await editOriginal(interaction, error instanceof Error ? error.message : "The personnel action could not be completed.");
+    }
+  })());
+  return json({ type: 5, data: { flags: 64 } });
+}
+
 async function handleInteraction(interaction: Interaction, env: Env, ctx: WorkerExecutionContext): Promise<Response> {
   const discordId = interaction.member?.user?.id ?? interaction.user?.id;
   if (!discordId) return json(response("Could not identify your Discord account."));
-  if (interaction.guild_id !== env.DISCORD_GUILD_ID) return json(response("Verification is only available in the GSRP test server."));
+  if (interaction.type === 2 && ["connect", "promotion", "infraction"].includes(String(interaction.data?.name))) return handlePersonnelInteraction(interaction, env, ctx, discordId);\n  if (interaction.guild_id !== env.DISCORD_GUILD_ID) return json(response("Verification is only available in the GSRP test server."));
   if (interaction.type === 2 && interaction.data?.name?.startsWith("erlc-")) {
     const configuredRoles = (env.DISCORD_ERLC_ALLOWED_ROLE_IDS ?? "").split(",").map((role) => role.trim()).filter(Boolean);
     const memberRoles = interaction.member?.roles ?? [];
