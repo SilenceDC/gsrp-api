@@ -18,7 +18,7 @@ const required = [
   '/api/v1/erlc/live',
   '/api/v1/map-image',
   'OFFICIAL ER:LC MAP',
-  'state.nextRefreshAt:0',
+  'nextRefreshAt:0',
   'function parseRetryAfter(response,payload)',
   'if(!document.hidden&&Date.now()>=state.nextRefreshAt)refresh();',
   'payload.refreshAfterSeconds',
