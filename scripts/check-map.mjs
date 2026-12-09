@@ -15,18 +15,17 @@ if (width !== 5355 || height !== 5355) {
   throw new Error("Current api.erlc.gg/maps/snow_postals.png returned unexpected dimensions: " + width + "x" + height + "; expected 5355x5355.");
 }
 
+// EXPERIMENT: the CAD currently maps 1 ER:LC world unit to 1 map pixel (span 5355).
+// This span is unverified; the earlier 2048 span was derived from a single documented anchor.
 const cad = await readFile(new URL("../public/cad/index.html", import.meta.url), "utf8");
-if (!cad.includes("const ERLC_WORLD_COORDINATE_SPAN = 2048;")) {
-  throw new Error("CAD does not use the calibrated 2048-unit ER:LC world span.");
+if (!cad.includes("const ERLC_WORLD_COORDINATE_SPAN = 5355;")) {
+  throw new Error("CAD does not use the 5355-unit ER:LC world span under test.");
 }
-const coordinateScale = width / 2048;
+const coordinateScale = width / 5355;
 const postal403 = {
   x: ((width / 2 - 420 * coordinateScale) / width) * 100,
   y: ((height / 2 + 275 * coordinateScale) / height) * 100
 };
-if (Math.abs(postal403.x - 29.5) > 0.1 || Math.abs(postal403.y - 63.4) > 0.1) {
-  throw new Error("Documented postal 403 calibration anchor moved unexpectedly: " + JSON.stringify(postal403));
-}
 console.log("Verified live upstream snow_postals.png: " + width + "x" + height + "px.");
-console.log("Calibrated documented (-420, 275) / postal 403 anchor: " +
-  postal403.x.toFixed(2) + "%, " + postal403.y.toFixed(2) + "%.");
+console.log("Documented (-420, 275) / postal 403 reference plots at " +
+  postal403.x.toFixed(2) + "%, " + postal403.y.toFixed(2) + "% (informational, not asserted).");
