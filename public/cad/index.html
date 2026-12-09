@@ -117,6 +117,7 @@ main{min-width:0}.topbar{height:70px;border-bottom:1px solid var(--line);display
 "use strict";
 const $=id=>document.getElementById(id);
 const state={server:null,players:[],calls:[],mapUrl:"",lastSuccess:0,loading:false,nextRefreshAt:0,retryDelayMs:0,stale:false,incidents:[],zoom:1,cameraX:0,cameraY:0,placingIncident:false,pendingIncidentPoint:null,cadAccess:false,cadMigrationDone:false};
+const renderedMapMarkerHtml=new WeakMap();
 const pageInfo={overview:["Overview","Government overview","Live server activity and field positions."],map:["Live Map","Live operations map","Live player positions and emergency-call locations."],incidents:["Incidents","Incident management","Create and manage incidents with their locations plotted on the map."],players:["Players","Live player roster","Players currently connected to the ER:LC server."],calls:["Emergency Calls","Live emergency calls","Emergency calls currently active in ER:LC."]};
 function esc(value){return String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));}
 async function fetchRead(url,options={},attempts=2){
@@ -140,7 +141,9 @@ async function fetchRead(url,options={},attempts=2){
 }
 
 function parseRetryAfter(response,payload){
- const header=Number(response.headers.get("retry-after")||0);
+ const raw=response.headers.get("retry-after");
+ let header=Number(raw||0);
+ if(!Number.isFinite(header)&&raw){const dateMs=Date.parse(raw);header=Number.isFinite(dateMs)?Math.max(0,Math.ceil((dateMs-Date.now())/1000)):0;}
  const body=Number(payload?.retryAfterSeconds||payload?.retry_after||0);
  return Math.max(Number.isFinite(header)?header:0,Number.isFinite(body)?body:0);
 }
@@ -302,7 +305,7 @@ function renderMap(target){
  const markerLayer=target.querySelector(".map-markers");
  if(markerLayer){
   const markers=mapMarkerMarkup();
-  if(markerLayer.innerHTML!==markers)markerLayer.innerHTML=markers;
+  if(renderedMapMarkerHtml.get(markerLayer)!==markers){markerLayer.innerHTML=markers;renderedMapMarkerHtml.set(markerLayer,markers);}
  }
  const playerTotal=target.querySelector(".map-player-total");
  if(playerTotal)playerTotal.textContent=state.players.length+" PLAYERS";
@@ -331,8 +334,9 @@ async function refresh(){
  let serverRetryAfter=0;
  try{
   const response=await fetchRead("/api/v1/erlc/live",{headers:{accept:"application/json"},cache:"no-store"},1);
+  serverRetryAfter=parseRetryAfter(response,null);
   const payload=await response.json();
-  serverRetryAfter=parseRetryAfter(response,payload);
+  serverRetryAfter=Math.max(serverRetryAfter,parseRetryAfter(response,payload));
   if(!response.ok||!payload.ok)throw new Error(payload.error||"ER:LC API request failed.");
   state.server=payload.server||{};
   state.players=Array.isArray(payload.players)?payload.players:[];
