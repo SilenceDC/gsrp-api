@@ -131,9 +131,10 @@ function teamColor(team){return teamClass(team);}
 // ER:LC coordinates originate at the map centre; X increases right and Z down.
 // The current upstream snow_postals.png is 5355px square (measured in CI).
 // ER:LC's docs still state 3121px, so the upstream file is the runtime authority.
-// The world scale is calibrated against the documented (-420, 275) / postal 403 anchor.
+// EXPERIMENT: 1 world unit = 1 map pixel (span 5355). Unverified; the earlier 2048 span was
+// derived from a single documented anchor.
 const ERLC_MAP_PIXELS = 5355;
-const ERLC_WORLD_COORDINATE_SPAN = 2048;
+const ERLC_WORLD_COORDINATE_SPAN = 5355;
 function coordinatePercent(x,z){
  const imageScale=ERLC_MAP_PIXELS/ERLC_WORLD_COORDINATE_SPAN;
  const px=(ERLC_MAP_PIXELS/2)+(Number(x)*imageScale);
