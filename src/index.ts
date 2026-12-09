@@ -612,7 +612,7 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
-    if (url.pathname === "/dashboard" || url.pathname === "/dashboard/") {
+    if (url.pathname === "/dashboard" || url.pathname === "/dashboard/" || url.pathname === "/dashboard/index.html") {
       const discordId = await readSession(request, env);
       if (!discordId) return Response.redirect(new URL("/auth/discord?next=%2Fdashboard%2F", request.url), 302);
       const isOwner = (env.PLATFORM_ADMIN_DISCORD_IDS ?? "").split(",").map(value => value.trim()).filter(Boolean).includes(discordId);
