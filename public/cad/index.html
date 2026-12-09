@@ -128,18 +128,23 @@ function parsePlayerId(player){const parts=String(player??"").split(":");return 
 function playerName(player){return String(player??"Unknown").split(":")[0];}
 function teamClass(team){const t=String(team??"").toLowerCase();if(t.includes("police"))return"police";if(t.includes("sheriff"))return"sheriff";if(t.includes("fire"))return"fire";if(t.includes("ems")||t.includes("medical"))return"ems";return"other";}
 function teamColor(team){return teamClass(team);}
-// ER:LC map coordinates run from 0 to 3121 on each axis, with the origin at top left.
-// The current snow_postals.png raster is 5355px square, so scale coordinates to its size.
+// The official ER:LC map is 5355px square. Current live API coordinates use a
+// 29700px map-space calibration with an offset before scaling into that raster.
 const ERLC_MAP_PIXELS = 5355;
-const ERLC_WORLD_COORDINATE_SPAN = 3121;
+const ERLC_MAP_SOURCE_PIXELS = 29700;
+const ERLC_API_COORDINATE_SCALE = 5.5;
+const ERLC_MAP_X_OFFSET = 125.9;
+const ERLC_MAP_Z_OFFSET = 126.9;
 function coordinatePercent(x,z){
- const imageScale=ERLC_MAP_PIXELS/ERLC_WORLD_COORDINATE_SPAN;
- const px=Number(x)*imageScale;
- const py=Number(z)*imageScale;
+ const rasterScale=ERLC_MAP_PIXELS/ERLC_MAP_SOURCE_PIXELS;
+ const px=(Number(x)*ERLC_API_COORDINATE_SCALE+ERLC_MAP_X_OFFSET)*rasterScale;
+ const py=(Number(z)*ERLC_API_COORDINATE_SCALE+ERLC_MAP_Z_OFFSET)*rasterScale;
  return{x:Math.max(0,Math.min(100,(px/ERLC_MAP_PIXELS)*100)),y:Math.max(0,Math.min(100,(py/ERLC_MAP_PIXELS)*100))};
 }
-function worldCoordinate(percent){
- return Math.round((Number(percent)/100)*ERLC_WORLD_COORDINATE_SPAN);
+function worldCoordinate(percent,offset){
+ const rasterPixel=Math.max(0,Math.min(100,Number(percent)))/100*ERLC_MAP_PIXELS;
+ const sourcePixel=rasterPixel*(ERLC_MAP_SOURCE_PIXELS/ERLC_MAP_PIXELS);
+ return Math.round((sourcePixel-offset)/ERLC_API_COORDINATE_SCALE);
 }
 function playerPosition(player){const loc=player&&player.Location;if(!loc)return null;const x=Number(loc.LocationX),z=Number(loc.LocationZ);if(!Number.isFinite(x)||!Number.isFinite(z))return null;return coordinatePercent(x,z);}
 function callPosition(call){const p=call&&call.Position;if(!Array.isArray(p)||p.length<2)return null;const x=Number(p[0]),z=Number(p[1]);if(!Number.isFinite(x)||!Number.isFinite(z))return null;return coordinatePercent(x,z);}
@@ -203,7 +208,7 @@ function bindMap(target){
  target.ondragstart=e=>{e.preventDefault();return false;};
  target.onpointerdown=e=>{if(e.target.closest(".map-controls"))return;if(e.button!==0)return;e.preventDefault();dragging=true;moved=false;startX=e.clientX;startY=e.clientY;originX=state.panX;originY=state.panY;target.classList.add("dragging");try{target.setPointerCapture(e.pointerId);}catch{}};
  target.onpointermove=e=>{if(!dragging)return;e.preventDefault();const dx=e.clientX-startX,dy=e.clientY-startY;if(Math.abs(dx)+Math.abs(dy)>4)moved=true;if(moved){state.panX=originX+dx;state.panY=originY+dy;applyMapTransform($("map-full"));applyMapTransform($("map-preview"));}};
- target.onpointerup=e=>{if(!dragging)return;e.preventDefault();dragging=false;target.classList.remove("dragging");if(!moved&&state.placingIncident){const stage=target.querySelector(".map-stage");const rect=stage.getBoundingClientRect();const point={x:Math.max(0,Math.min(100,(e.clientX-rect.left)/rect.width*100)),y:Math.max(0,Math.min(100,(e.clientY-rect.top)/rect.height*100))};point.coordinateX=worldCoordinate(point.x);point.coordinateZ=worldCoordinate(point.y);state.placingIncident=false;$("start-incident").classList.remove("active");$("start-incident").textContent="＋ Create incident";openIncidentModal(point);}};
+ target.onpointerup=e=>{if(!dragging)return;e.preventDefault();dragging=false;target.classList.remove("dragging");if(!moved&&state.placingIncident){const stage=target.querySelector(".map-stage");const rect=stage.getBoundingClientRect();const point={x:Math.max(0,Math.min(100,(e.clientX-rect.left)/rect.width*100)),y:Math.max(0,Math.min(100,(e.clientY-rect.top)/rect.height*100))};point.coordinateX=worldCoordinate(point.x,ERLC_MAP_X_OFFSET);point.coordinateZ=worldCoordinate(point.y,ERLC_MAP_Z_OFFSET);state.placingIncident=false;$("start-incident").classList.remove("active");$("start-incident").textContent="＋ Create incident";openIncidentModal(point);}};
  target.onpointercancel=()=>{dragging=false;target.classList.remove("dragging");};
  target.onwheel=e=>{
   e.preventDefault();
