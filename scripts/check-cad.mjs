@@ -31,7 +31,7 @@ const required = [
   'if(!incident.postalCode&&!incident.streetName)',
   'Enter a postal code or street name for the incident location.',
   'id="close-incident"',
-  'ERLC_WORLD_COORDINATE_SPAN = 2048',
+  'ERLC_WORLD_COORDINATE_SPAN = 5355',
   'target.ondragstart=e=>{e.preventDefault();return false;}',
   'e.preventDefault();dragging=true',
   'loadMap();refresh();'
