@@ -15,18 +15,25 @@ if (width !== 5355 || height !== 5355) {
   throw new Error("Current api.erlc.gg/maps/snow_postals.png returned unexpected dimensions: " + width + "x" + height + "; expected 5355x5355.");
 }
 
-// ER:LC's documented coordinate space spans 3121 units; the current map raster is 5355px.
-// Convert each world unit to raster pixels using the measured image width.
+// Convert current live API map-space coordinates into the official 5355px raster.
 const cad = await readFile(new URL("../public/cad/index.html", import.meta.url), "utf8");
-if (!cad.includes("const ERLC_WORLD_COORDINATE_SPAN = 3121;")) {
-  throw new Error("CAD does not use ER:LC’s documented 3121-unit world span.");
+for (const required of [
+  "const ERLC_MAP_PIXELS = 5355;",
+  "const ERLC_MAP_SOURCE_PIXELS = 29700;",
+  "const ERLC_API_COORDINATE_SCALE = 5.5;",
+  "const ERLC_MAP_X_OFFSET = 125.9;",
+  "const ERLC_MAP_Z_OFFSET = 126.9;"
+]) {
+  if (!cad.includes(required)) throw new Error("CAD coordinate calibration is missing: " + required);
 }
-const coordinateScale = width / 3121;
-const exampleCoordinate = { x: 1084.965, z: 2302.28 };
+const exampleCoordinate = { x: 1551.425, z: 3725.917 };
 const examplePosition = {
-  x: (exampleCoordinate.x * coordinateScale / width) * 100,
-  y: (exampleCoordinate.z * coordinateScale / height) * 100
+  x: (exampleCoordinate.x * 5.5 + 125.9) / 29700 * 100,
+  y: (exampleCoordinate.z * 5.5 + 126.9) / 29700 * 100
 };
+if (examplePosition.x < 0 || examplePosition.x > 100 || examplePosition.y < 0 || examplePosition.y > 100) {
+  throw new Error("Calibrated live API example falls outside the 5355px map.");
+}
 console.log("Verified live upstream snow_postals.png: " + width + "x" + height + "px.");
-console.log("ER:LC example coordinate (" + exampleCoordinate.x + ", " + exampleCoordinate.z +
-  ") maps to " + examplePosition.x.toFixed(2) + "%, " + examplePosition.y.toFixed(2) + "%." );
+console.log("Live API example coordinate (" + exampleCoordinate.x + ", " + exampleCoordinate.z +
+  ") maps to " + examplePosition.x.toFixed(2) + "%, " + examplePosition.y.toFixed(2) + "%.");
