@@ -83,7 +83,7 @@ export async function handleBotAdminApi(request: Request, env: Env, discordId: s
         }
       }
       await db.execute({ sql: "DELETE FROM discord_guild_role_permissions WHERE guild_id = ?", args: [guildId] });
-      if (assignments.length) await db.batch(assignments.map(item => ({ sql: "INSERT INTO discord_guild_role_permissions (guild_id, role_id, permission) VALUES (?, ?, ?)", args: [guildId, item.roleId, item.permission] })), "write");
+      if (assignments.length) await db.batch(assignments.map(item => ({ sql: "INSERT INTO discord_guild_role_permissions (guild_id, role_id, permission) VALUES (?, ?, ?)", args: [guildId, item.roleId, item.permission] })));
       await db.execute({ sql: "UPDATE discord_guild_setups SET updated_at = ? WHERE guild_id = ?", args: [now(), guildId] });
       return json({ ok: true, savedRolePermissions: assignments.length });
     }
