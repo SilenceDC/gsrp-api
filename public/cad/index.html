@@ -67,6 +67,11 @@ main{min-width:0}.topbar{height:70px;border-bottom:1px solid var(--line);display
  .shell.map-mode #map-full .map-legend{right:9px;bottom:9px}
  .shell.map-mode #map-full .map-stage{max-height:calc(100vh - 60px)}
 }
+
+/* Extend the map into widescreen gutters without cropping or stretching its calibrated layer. */
+.shell.map-mode #map-full::before{content:"";position:absolute;inset:-22px;z-index:0;background:linear-gradient(180deg,#0b122044,#0b122099),url("/api/v1/map-image") center/cover no-repeat;filter:blur(16px) brightness(.42) saturate(.72);opacity:.78;transform:scale(1.03);pointer-events:none}
+.shell.map-mode #map-full .map-stage{z-index:1}
+.shell.map-mode #map-full .map-controls,.shell.map-mode #map-full .map-overlay,.shell.map-mode #map-full .map-legend{z-index:4}
 </style>
 </head>
 <body>
