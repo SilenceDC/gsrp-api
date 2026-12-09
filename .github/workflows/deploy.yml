@@ -174,10 +174,6 @@ jobs:
       - name: Install Discord bot token
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.DISCORD_BOT_TOKEN != '' }}
         run: printf '%s' "$DISCORD_BOT_TOKEN" | npx wrangler secret put DISCORD_BOT_TOKEN --name gsrp-discord-bot
-      - name: Install ER:LC server key on Discord Bot Worker
-        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.ERLC_SERVER_KEY != '' }}
-        run: printf '%s' "$ERLC_SERVER_KEY" | npx wrangler secret put ERLC_SERVER_KEY --name gsrp-discord-bot
-
       - name: Deploy Discord interactions Worker
         # Endpoint verification only needs the application's public key.
         # The bot token is required later for REST actions such as role assignment.
@@ -220,16 +216,6 @@ jobs:
             { name: 'US Marshalls', value: 'US Marshalls' }
           ];
           const commands = [
-            { name: 'verify', description: 'Verify your Roblox account' },
-            { name: 'ping', description: 'Check whether the GSRP bot is responding' },
-            { name: 'unlink', description: 'Unlink your Roblox account from Discord' },
-            { name: 'erlc-info', description: 'View ER:LC private server status' },
-            { name: 'erlc-players', description: 'View players currently in the ER:LC server' },
-            { name: 'erlc-join-logs', description: 'View recent ER:LC join and leave logs' },
-            { name: 'erlc-kill-logs', description: 'View recent ER:LC kill logs' },
-            { name: 'erlc-command-logs', description: 'View recent ER:LC command logs' },
-            { name: 'erlc-mod-calls', description: 'View recent ER:LC moderator calls' },
-            { name: 'erlc-bans', description: 'View the ER:LC server ban list' },
             { name: 'connect', description: 'Request GSRP personnel logging setup for this server' },
             {
               name: 'promotion',
@@ -259,16 +245,21 @@ jobs:
               ]
             }
           ];
-          for (const endpoint of [
-            'https://discord.com/api/v10/applications/' + appId + '/commands',
-            'https://discord.com/api/v10/applications/' + appId + '/guilds/' + guildId + '/commands'
+          const guildCommands = [
+            { name: 'verify', description: 'Verify your Roblox account' },
+            { name: 'ping', description: 'Check whether the GSRP bot is responding' },
+            { name: 'unlink', description: 'Unlink your Roblox account from Discord' }
+          ];
+          for (const [endpoint, body] of [
+            ['https://discord.com/api/v10/applications/' + appId + '/commands', commands],
+            ['https://discord.com/api/v10/applications/' + appId + '/guilds/' + guildId + '/commands', guildCommands]
           ]) {
             const response = await fetch(endpoint, {
               method: 'PUT',
               headers: { authorization: 'Bot ' + token, 'content-type': 'application/json' },
-              body: JSON.stringify(commands)
+              body: JSON.stringify(body)
             });
             if (!response.ok) throw new Error('Discord command registration failed: HTTP ' + response.status + ' ' + await response.text());
           }
-          console.log('Registered GSRP, ER:LC, server setup, promotion, and infraction commands globally and for the GSRP server.');
+          console.log('Registered personnel commands globally and account verification commands only in the GSRP server.');
           NODE
