@@ -343,7 +343,7 @@ async function refresh(){
   state.calls=Array.isArray(payload.emergencyCalls)?payload.emergencyCalls:[];
   const fetchedAt=Date.parse(String(payload.fetchedAt||""));
   state.lastSuccess=Number.isFinite(fetchedAt)?fetchedAt:Date.now();
-  state.stale=payload.stale===true;
+  state.stale=payload.stale===true||Date.now()-state.lastSuccess>15000;
   state.retryDelayMs=0;
   const refreshAfter=Number(payload.refreshAfterSeconds)||5;
   state.nextRefreshAt=Date.now()+Math.max(1,refreshAfter)*1000;
@@ -404,7 +404,15 @@ document.addEventListener("click",event=>{const action=event.target.closest("[da
 document.addEventListener("click",event=>{const button=event.target.closest("[data-view]");if(button)setView(button.dataset.view);});
 $("search").addEventListener("input",()=>{renderPlayers();renderCalls();});
 setView("overview");loadMap();refresh();checkCadAccess();
-setInterval(()=>{if(!document.hidden&&Date.now()>=state.nextRefreshAt)refresh();},1000);
+setInterval(()=>{
+ if(!document.hidden&&Date.now()>=state.nextRefreshAt)refresh();
+ if(state.lastSuccess&&!state.stale&&Date.now()-state.lastSuccess>15000){
+  state.stale=true;
+  const age=Math.max(0,Math.floor((Date.now()-state.lastSuccess)/1000));
+  setConnection("stale","ER:LC DELAYED • "+age+"s old");
+  $("last-updated").textContent="Showing last update from "+age+"s ago";
+ }
+},1000);
 setInterval(()=>{if(!document.hidden)loadIncidents();},30000);
 setInterval(()=>{if(!document.hidden)checkCadAccess();},120000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){if(Date.now()>=state.nextRefreshAt)refresh();checkCadAccess();loadIncidents();}});
