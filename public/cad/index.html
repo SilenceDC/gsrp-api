@@ -128,19 +128,18 @@ function parsePlayerId(player){const parts=String(player??"").split(":");return 
 function playerName(player){return String(player??"Unknown").split(":")[0];}
 function teamClass(team){const t=String(team??"").toLowerCase();if(t.includes("police"))return"police";if(t.includes("sheriff"))return"sheriff";if(t.includes("fire"))return"fire";if(t.includes("ems")||t.includes("medical"))return"ems";return"other";}
 function teamColor(team){return teamClass(team);}
-// ER:LC coordinates originate at the map centre; X increases right and Z down.
-// Map coordinates span 3121 units; the current snow_postals.png raster is 5355px square.
-// Scale coordinates to the actual raster instead of treating pixels as world units.
+// ER:LC map coordinates run from 0 to 3121 on each axis, with the origin at top left.
+// The current snow_postals.png raster is 5355px square, so scale coordinates to its size.
 const ERLC_MAP_PIXELS = 5355;
 const ERLC_WORLD_COORDINATE_SPAN = 3121;
 function coordinatePercent(x,z){
  const imageScale=ERLC_MAP_PIXELS/ERLC_WORLD_COORDINATE_SPAN;
- const px=(ERLC_MAP_PIXELS/2)+(Number(x)*imageScale);
- const py=(ERLC_MAP_PIXELS/2)+(Number(z)*imageScale);
+ const px=Number(x)*imageScale;
+ const py=Number(z)*imageScale;
  return{x:Math.max(0,Math.min(100,(px/ERLC_MAP_PIXELS)*100)),y:Math.max(0,Math.min(100,(py/ERLC_MAP_PIXELS)*100))};
 }
 function worldCoordinate(percent){
- return Math.round(((Number(percent)/100)-0.5)*ERLC_WORLD_COORDINATE_SPAN);
+ return Math.round((Number(percent)/100)*ERLC_WORLD_COORDINATE_SPAN);
 }
 function playerPosition(player){const loc=player&&player.Location;if(!loc)return null;const x=Number(loc.LocationX),z=Number(loc.LocationZ);if(!Number.isFinite(x)||!Number.isFinite(z))return null;return coordinatePercent(x,z);}
 function callPosition(call){const p=call&&call.Position;if(!Array.isArray(p)||p.length<2)return null;const x=Number(p[0]),z=Number(p[1]);if(!Number.isFinite(x)||!Number.isFinite(z))return null;return coordinatePercent(x,z);}
