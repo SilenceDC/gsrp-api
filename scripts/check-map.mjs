@@ -22,10 +22,11 @@ if (!cad.includes("const ERLC_WORLD_COORDINATE_SPAN = 3121;")) {
   throw new Error("CAD does not use ER:LC’s documented 3121-unit world span.");
 }
 const coordinateScale = width / 3121;
-const postal403 = {
-  x: ((width / 2 - 420 * coordinateScale) / width) * 100,
-  y: ((height / 2 + 275 * coordinateScale) / height) * 100
+const exampleCoordinate = { x: 1084.965, z: 2302.28 };
+const examplePosition = {
+  x: (exampleCoordinate.x * coordinateScale / width) * 100,
+  y: (exampleCoordinate.z * coordinateScale / height) * 100
 };
 console.log("Verified live upstream snow_postals.png: " + width + "x" + height + "px.");
-console.log("Documented (-420, 275) / postal 403 reference plots at " +
-  postal403.x.toFixed(2) + "%, " + postal403.y.toFixed(2) + "% (informational, not asserted).");
+console.log("ER:LC example coordinate (" + exampleCoordinate.x + ", " + exampleCoordinate.z +
+  ") maps to " + examplePosition.x.toFixed(2) + "%, " + examplePosition.y.toFixed(2) + "%." );
