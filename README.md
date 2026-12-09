@@ -29,23 +29,13 @@ Fresh GSRP platform repository. This repository is intentionally independent of 
 - `DISCORD_CLIENT_SECRET`
 - `SESSION_SECRET`
 - `PLATFORM_ADMIN_DISCORD_IDS` (comma-separated Discord user IDs that may create and manage agencies and government-wide records)
-- `ERLC_API_KEY` (existing ER:LC private-server API key; required for ER:LC commands)
+- `ERLC_API_KEY` (ER:LC private-server key used by the CAD live map API)
 
-## ER:LC Discord commands
+## Discord commands
 
-The Discord Worker uses the official ER:LC v2 API with the server key stored as the `ERLC_SERVER_KEY` Cloudflare Worker secret. The deployment workflow installs it from the existing GitHub Actions repository secret named `ERLC_API_KEY`.
+The Discord bot is for roleplay account verification and personnel management. `/verify`, `/ping`, and `/unlink` are registered only in the GSRP server. `/connect`, `/promotion`, and `/infraction` are the personnel commands registered globally for connected roleplay servers. Promotion and infraction embeds are posted directly to the configured Discord channels; Turso stores only the server setup and role permissions. The bot does not expose ER:LC moderator, ban, or server-log commands.
 
-Available read-only commands:
-
-- `/erlc-info` — server name, player count, join code, and server settings.
-- `/erlc-players` — current players and teams.
-- `/erlc-join-logs` — recent joins and leaves.
-- `/erlc-kill-logs` — recent kill logs.
-- `/erlc-command-logs` — recent in-game command logs.
-- `/erlc-mod-calls` — recent moderator calls.
-- `/erlc-bans` — server ban list.
-
-ER:LC commands are restricted to Discord members with Administrator or Manage Server permissions. Do not commit or share the ER:LC server key.
+The CAD API still uses the ER:LC private-server key to display its live map and player data.
 
 ## API smoke tests
 
