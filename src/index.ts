@@ -227,13 +227,13 @@ async function fetchWithRetry(
       const retryable = response.status === 408 || response.status === 429 ||
         response.status === 500 || response.status === 502 ||
         response.status === 503 || response.status === 504;
-      if (!retryable || attempt === attempts - 1) return response;
+      // A server-directed cooldown must be honored. In particular, ER:LC warns
+      // that continuing after a 429 can cause a much longer temporary block.
+      if (!retryable || response.status === 429 || response.headers.has("retry-after") || attempt === attempts - 1) {
+        return response;
+      }
       try { await response.body?.cancel(); } catch {}
-      const retryAfter = Number(response.headers.get("retry-after") ?? "0");
-      const delay = Number.isFinite(retryAfter) && retryAfter > 0
-        ? Math.min(750, retryAfter * 1000)
-        : 250 * (attempt + 1);
-      await new Promise((resolve) => setTimeout(resolve, delay));
+      await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
     } catch (error) {
       lastError = error;
       if (attempt < attempts - 1) await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)));
@@ -242,19 +242,99 @@ async function fetchWithRetry(
   throw lastError;
 }
 
+const LIVE_CACHE_SECONDS = 5;
+const LIVE_STALE_CACHE_SECONDS = 60;
+const LIVE_MAX_STALE_SECONDS = 45;
+
+function parseRetryAfterSeconds(response: Response, body?: { retry_after?: unknown; retryAfter?: unknown }): number {
+  const header = response.headers.get("retry-after");
+  if (header) {
+    const seconds = Number(header);
+    if (Number.isFinite(seconds) && seconds > 0) return Math.ceil(seconds);
+    const dateMs = Date.parse(header);
+    if (Number.isFinite(dateMs)) return Math.max(1, Math.ceil((dateMs - Date.now()) / 1000));
+  }
+  const bodySeconds = Number(body?.retry_after ?? body?.retryAfter);
+  return Number.isFinite(bodySeconds) && bodySeconds > 0 ? Math.ceil(bodySeconds) : 0;
+}
+
+function recommendedLiveRefreshSeconds(response: Response): number {
+  const remaining = Number(response.headers.get("x-ratelimit-remaining"));
+  const reset = Number(response.headers.get("x-ratelimit-reset"));
+  if (Number.isFinite(remaining)) {
+    if (remaining <= 1 && Number.isFinite(reset) && reset > 0) {
+      const resetAtMs = reset > 1_000_000_000_000 ? reset : reset * 1000;
+      return Math.max(LIVE_CACHE_SECONDS, Math.ceil((resetAtMs - Date.now()) / 1000));
+    }
+    if (remaining <= 2) return 30;
+    if (remaining <= 5) return 15;
+    if (remaining <= 10) return 10;
+  }
+  return LIVE_CACHE_SECONDS;
+}
+
+function liveErlcFailure(error: string, status = 503, upstreamStatus?: number, retryAfterSeconds = 0): Response {
+  const response = json({
+    ok: false,
+    error,
+    ...(upstreamStatus ? { upstreamStatus } : {}),
+    ...(retryAfterSeconds > 0 ? { retryAfterSeconds } : {})
+  }, status);
+  if (retryAfterSeconds > 0) response.headers.set("retry-after", String(retryAfterSeconds));
+  return response;
+}
+
+async function staleErlcResponse(
+  edgeCache: Cache | null,
+  staleCacheKey: Request,
+  reason: string,
+  retryAfterSeconds = 0
+): Promise<Response | null> {
+  if (!edgeCache) return null;
+  try {
+    const cached = await edgeCache.match(staleCacheKey);
+    if (!cached) return null;
+    const payload = await cached.json() as { fetchedAt?: string; [key: string]: unknown };
+    const fetchedAtMs = Date.parse(String(payload.fetchedAt ?? ""));
+    if (!Number.isFinite(fetchedAtMs)) return null;
+    const ageSeconds = Math.max(0, Math.floor((Date.now() - fetchedAtMs) / 1000));
+    if (ageSeconds > LIVE_MAX_STALE_SECONDS) return null;
+
+    const refreshAfterSeconds = retryAfterSeconds > 0 ? retryAfterSeconds : LIVE_CACHE_SECONDS;
+    const response = json({
+      ...payload,
+      ok: true,
+      stale: true,
+      staleAgeSeconds: ageSeconds,
+      staleReason: reason,
+      refreshAfterSeconds,
+      ...(retryAfterSeconds > 0 ? { retryAfterSeconds } : {})
+    });
+    if (retryAfterSeconds > 0) response.headers.set("retry-after", String(retryAfterSeconds));
+    return response;
+  } catch {
+    return null;
+  }
+}
+
 async function liveErlcData(env: Env): Promise<Response> {
   if (!env.ERLC_SERVER_KEY) {
     return json({ ok: false, error: "ER:LC server key is not configured on the GSRP API Worker." }, 503);
   }
 
   const cacheKey = new Request("https://gsrp-cache.internal/api/v1/erlc/live");
+  const staleCacheKey = new Request("https://gsrp-cache.internal/api/v1/erlc/live-stale");
+  let edgeCache: Cache | null = null;
+  try { edgeCache = (caches as unknown as { default: Cache }).default; } catch {}
+
   try {
-    try {
-      const edgeCache = (caches as unknown as { default: Cache }).default;
-      const cached = await edgeCache.match(cacheKey);
-      if (cached) return cached;
-    } catch {
-      // The live feed continues without edge caching if Cache API is unavailable.
+    if (edgeCache) {
+      try {
+        const cached = await edgeCache.match(cacheKey);
+        if (cached) return cached;
+      } catch {
+        // Continue to ER:LC if the edge cache is unavailable.
+      }
     }
 
     const upstream = await fetchWithRetry(
@@ -263,18 +343,60 @@ async function liveErlcData(env: Env): Promise<Response> {
         headers: { "server-key": env.ERLC_SERVER_KEY, accept: "application/json" }
       },
       2,
-      3000
+      4000
     );
 
+    let errorPayload: {
+      code?: number | string;
+      errorCode?: number | string;
+      error?: string;
+      message?: string;
+      retry_after?: unknown;
+      retryAfter?: unknown;
+    } = {};
     if (!upstream.ok) {
-      const status = upstream.status;
-      return json({
-        ok: false,
-        error: status === 429 || status >= 500
-          ? "ER:LC is temporarily unavailable. The CAD will retry automatically."
-          : "ER:LC rejected the live data request.",
-        upstreamStatus: status
-      }, 502);
+      try { errorPayload = await upstream.clone().json() as typeof errorPayload; } catch {}
+    }
+
+    const upstreamCode = Number(errorPayload.code ?? errorPayload.errorCode);
+    const permanentCodes = [2000, 2001, 2002, 2003, 2004, 2005, 9998, 9999];
+    const isPermanentFailure = upstream.status === 401 || upstream.status === 403 ||
+      permanentCodes.includes(upstreamCode);
+
+    if (!upstream.ok && !isPermanentFailure) {
+      const retryAfter = parseRetryAfterSeconds(upstream, errorPayload);
+      const isTemporary = upstream.status === 408 || upstream.status === 429 ||
+        upstream.status >= 500 || [0, 1001, 1002, 3002, 4001].includes(upstreamCode);
+      if (isTemporary) {
+        const delay = retryAfter || LIVE_CACHE_SECONDS;
+        const stale = await staleErlcResponse(
+          edgeCache,
+          staleCacheKey,
+          upstream.status === 429 || upstreamCode === 4001
+            ? "ER:LC rate limit cooldown"
+            : "ER:LC temporarily unavailable",
+          delay
+        );
+        if (stale) return stale;
+        return liveErlcFailure(
+          "ER:LC is temporarily unavailable. The CAD will retry after the server cooldown.",
+          503,
+          upstream.status,
+          delay
+        );
+      }
+      return liveErlcFailure(
+        "ER:LC rejected the live data request. Check the ERLC_API_KEY secret.",
+        502,
+        upstream.status
+      );
+    }
+
+    if (!upstream.ok) {
+      const error = upstreamCode === 9999
+        ? "The ER:LC private server module is outdated. Update it by restarting the server after players leave."
+        : "ER:LC rejected the server key. Check the ERLC_API_KEY secret.";
+      return liveErlcFailure(error, 502, upstream.status);
     }
 
     const payload = await upstream.json() as {
@@ -285,15 +407,45 @@ async function liveErlcData(env: Env): Promise<Response> {
       EmergencyCalls?: unknown;
       error?: string;
       message?: string;
+      code?: number | string;
+      errorCode?: number | string;
+      retry_after?: unknown;
+      retryAfter?: unknown;
     };
 
+    const payloadCode = Number(payload.code ?? payload.errorCode);
     if (payload.error || payload.message) {
-      return json({ ok: false, error: "ER:LC returned an API error. The CAD will retry automatically." }, 502);
+      const isPermanentPayloadError = permanentCodes.includes(payloadCode);
+      if (!isPermanentPayloadError) {
+        const delay = parseRetryAfterSeconds(upstream, payload) || LIVE_CACHE_SECONDS;
+        const stale = await staleErlcResponse(
+          edgeCache,
+          staleCacheKey,
+          payloadCode === 4001 ? "ER:LC rate limit cooldown" : "ER:LC temporarily unavailable",
+          delay
+        );
+        if (stale) return stale;
+        return liveErlcFailure(
+          "ER:LC returned a temporary API error. The CAD will retry automatically.",
+          503,
+          upstream.status,
+          delay
+        );
+      }
+      const error = payloadCode === 9999
+        ? "The ER:LC private server module is outdated. Update it by restarting the server after players leave."
+        : payloadCode >= 2000 && payloadCode <= 2005
+          ? "ER:LC rejected the server key. Check the ERLC_API_KEY secret."
+          : "ER:LC returned an API error.";
+      return liveErlcFailure(error, 502, upstream.status);
     }
 
+    const refreshAfterSeconds = recommendedLiveRefreshSeconds(upstream);
     const body = JSON.stringify({
       ok: true,
+      stale: false,
       fetchedAt: new Date().toISOString(),
+      refreshAfterSeconds,
       server: {
         Name: payload.Name ?? "ER:LC private server",
         CurrentPlayers: payload.CurrentPlayers ?? (Array.isArray(payload.Players) ? payload.Players.length : 0),
@@ -305,17 +457,34 @@ async function liveErlcData(env: Env): Promise<Response> {
     const cachedResponse = new Response(body, {
       headers: {
         "content-type": "application/json; charset=utf-8",
-        "cache-control": "public, max-age=5, s-maxage=5",
+        "cache-control": "public, max-age=" + refreshAfterSeconds + ", s-maxage=" + refreshAfterSeconds,
         "x-content-type-options": "nosniff"
       }
     });
-    try {
-      const edgeCache = (caches as unknown as { default: Cache }).default;
-      await edgeCache.put(cacheKey, cachedResponse.clone());
-    } catch {}
+    if (edgeCache) {
+      try {
+        await edgeCache.put(cacheKey, cachedResponse.clone());
+        const staleResponse = new Response(body, {
+          headers: {
+            "content-type": "application/json; charset=utf-8",
+            "cache-control": "public, max-age=" + LIVE_STALE_CACHE_SECONDS + ", s-maxage=" + LIVE_STALE_CACHE_SECONDS,
+            "x-content-type-options": "nosniff"
+          }
+        });
+        await edgeCache.put(staleCacheKey, staleResponse);
+      } catch {
+        // Live data still returns when edge caching is unavailable.
+      }
+    }
     return cachedResponse;
   } catch {
-    return json({ ok: false, error: "Could not contact ER:LC. The CAD will retry automatically." }, 502);
+    const stale = await staleErlcResponse(edgeCache, staleCacheKey, "ER:LC connection failed", LIVE_CACHE_SECONDS);
+    return stale ?? liveErlcFailure(
+      "Could not contact ER:LC. The CAD will retry automatically.",
+      503,
+      undefined,
+      LIVE_CACHE_SECONDS
+    );
   }
 }
 
