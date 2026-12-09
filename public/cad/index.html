@@ -13,7 +13,7 @@
 .brand{display:flex;align-items:center;gap:11px;padding:0 10px}.brand-mark{width:48px;height:48px;display:grid;place-items:center;flex:none}.brand-logo{width:48px;height:48px;object-fit:contain;display:block}.sidebar-toggle{width:36px;height:36px;margin-left:auto;border:1px solid #2d445d;background:#13243a;color:#cfe2f5;border-radius:8px;display:grid;place-items:center}.sidebar-toggle:hover{background:#1b3653}.sidebar-toggle svg{width:18px;height:18px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round}.brand-name{font:800 16px Manrope,sans-serif;letter-spacing:.08em}.brand-sub{font-size:9px;color:#8da4be;letter-spacing:.17em;margin-top:3px}
 .nav-label{color:#647a95;font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;padding:0 12px;margin:0 0 8px}.nav{display:grid;gap:5px}.nav button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:transparent;color:#9eb0c5;padding:11px 12px;border-radius:9px;text-align:left;font-size:13px;font-weight:600}.nav button:hover{background:#17273a;color:#fff}.nav button.active{background:#183352;color:#eaf5ff;box-shadow:inset 3px 0 #62b1ff}.nav svg{width:17px;height:17px}
 .side-note{margin-top:auto;border-top:1px solid var(--line);padding:14px 10px;color:#8195ad;font-size:10px;line-height:1.6}
-main{min-width:0}.topbar{height:70px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 28px;background:#0d1726e8;position:sticky;top:0;z-index:5;backdrop-filter:blur(16px)}.crumb{font-size:12px;color:var(--muted)}.crumb b{color:#eaf1f8}.top-actions{display:flex;align-items:center;gap:12px}.connection{display:flex;align-items:center;gap:8px;font-size:10px;font-weight:800;letter-spacing:.08em;color:#a8b8ca}.live-dot{height:7px;width:7px;background:#7890ab;border-radius:50%}.connection.online .live-dot{background:#4ed5a3;box-shadow:0 0 0 4px #4ed5a320}.connection.error .live-dot{background:#f47777}
+main{min-width:0}.topbar{height:70px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 28px;background:#0d1726e8;position:sticky;top:0;z-index:5;backdrop-filter:blur(16px)}.crumb{font-size:12px;color:var(--muted)}.crumb b{color:#eaf1f8}.top-actions{display:flex;align-items:center;gap:12px}.connection{display:flex;align-items:center;gap:8px;font-size:10px;font-weight:800;letter-spacing:.08em;color:#a8b8ca}.live-dot{height:7px;width:7px;background:#7890ab;border-radius:50%}.connection.online .live-dot{background:#4ed5a3;box-shadow:0 0 0 4px #4ed5a320}.connection.error .live-dot{background:#f47777}.connection.stale .live-dot{background:var(--amber);box-shadow:0 0 0 4px #f4bd6130}
 .cad-auth{border:1px solid #37618b;background:#173351;color:#d9ecff;border-radius:7px;padding:8px 11px;font-size:10px;font-weight:800;white-space:nowrap}.cad-auth:hover{background:#21476d}.cad-access-label{font-size:9px;color:#8da0b8;font-weight:800;letter-spacing:.07em;white-space:nowrap}.cad-access-label.ready{color:#42c99a}.cad-access-label.error{color:#f4bd61}.map-place-btn:disabled{opacity:.45;cursor:not-allowed}
 
 .content{padding:25px 28px 38px;max-width:1800px;margin:auto}.page-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;margin-bottom:20px}.eyebrow{font-size:10px;color:#7f9bb9;letter-spacing:.18em;text-transform:uppercase;font-weight:800;margin-bottom:7px}.page-heading h1{font:800 25px Manrope,sans-serif;margin:0;letter-spacing:-.03em}.page-heading p{margin:6px 0 0;color:var(--muted);font-size:12px}
@@ -116,15 +116,16 @@ main{min-width:0}.topbar{height:70px;border-bottom:1px solid var(--line);display
 (function(){
 "use strict";
 const $=id=>document.getElementById(id);
-const state={server:null,players:[],calls:[],mapUrl:"",lastSuccess:0,loading:false,incidents:[],zoom:1,cameraX:0,cameraY:0,placingIncident:false,pendingIncidentPoint:null,cadAccess:false,cadMigrationDone:false};
+const state={server:null,players:[],calls:[],mapUrl:"",lastSuccess:0,loading:false,nextRefreshAt:0,retryDelayMs:0,stale:false,incidents:[],zoom:1,cameraX:0,cameraY:0,placingIncident:false,pendingIncidentPoint:null,cadAccess:false,cadMigrationDone:false};
 const pageInfo={overview:["Overview","Government overview","Live server activity and field positions."],map:["Live Map","Live operations map","Live player positions and emergency-call locations."],incidents:["Incidents","Incident management","Create and manage incidents with their locations plotted on the map."],players:["Players","Live player roster","Players currently connected to the ER:LC server."],calls:["Emergency Calls","Live emergency calls","Emergency calls currently active in ER:LC."]};
 function esc(value){return String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));}
-async function fetchRead(url,options={}){
+async function fetchRead(url,options={},attempts=2){
  let lastError;
- for(let attempt=0;attempt<2;attempt++){
+ for(let attempt=0;attempt<attempts;attempt++){
   try{
    const response=await fetch(url,{...options,signal:AbortSignal.timeout(8000)});
-   if(attempt===0&&(response.status===408||response.status===429||response.status===500||response.status===502||response.status===503||response.status===504)){
+   if(response.status===429||response.headers.has("retry-after"))return response;
+   if(attempt<attempts-1&&(response.status===408||response.status===500||response.status===502||response.status===503||response.status===504)){
     try{await response.body?.cancel();}catch{}
     await new Promise(resolve=>setTimeout(resolve,200));
     continue;
@@ -132,12 +133,17 @@ async function fetchRead(url,options={}){
    return response;
   }catch(error){
    lastError=error;
-   if(attempt===0)await new Promise(resolve=>setTimeout(resolve,150));
+   if(attempt<attempts-1)await new Promise(resolve=>setTimeout(resolve,150));
   }
  }
  throw lastError||new Error("Request failed");
 }
 
+function parseRetryAfter(response,payload){
+ const header=Number(response.headers.get("retry-after")||0);
+ const body=Number(payload?.retryAfterSeconds||payload?.retry_after||0);
+ return Math.max(Number.isFinite(header)?header:0,Number.isFinite(body)?body:0);
+}
 function setConnection(status,label){$("connection").className="connection "+status;$("connection-label").textContent=label;}
 function setCadAccess(status,message){
  const label=$("cad-access-label"),link=$("cad-auth");
@@ -195,7 +201,7 @@ function playerPosition(player){const loc=player&&player.Location;if(!loc)return
 function callPosition(call){const p=call&&call.Position;if(!Array.isArray(p)||p.length<2)return null;const x=Number(p[0]),z=Number(p[1]);if(!Number.isFinite(x)||!Number.isFinite(z))return null;return coordinatePercent(x,z);}
 function visiblePlayers(){const q=$("search").value.trim().toLowerCase();return state.players.filter(p=>(String(p.Player||"")+" "+String(p.Callsign||"")+" "+String(p.Team||"")+" "+String(p.Location?.PostalCode||"")+" "+String(p.Location?.StreetName||"")).toLowerCase().includes(q));}
 function visibleCalls(){const q=$("search").value.trim().toLowerCase();return state.calls.filter(c=>(String(c.Description||"")+" "+String(c.Team||"")+" "+String(c.PositionDescriptor||"")+" "+String(c.CallNumber||"")).toLowerCase().includes(q));}
-function mapMarkup(){
+function mapMarkerMarkup(){
  const markers=[];
  for(const p of state.players){
   const pos=playerPosition(p);if(!pos)continue;
@@ -208,7 +214,10 @@ function mapMarkup(){
  }
  for(const c of state.calls){const pos=callPosition(c);if(!pos)continue;markers.push('<span class="call-marker" title="'+esc("Call "+(c.CallNumber??"")+" • "+(c.Description||c.PositionDescriptor||"Emergency call"))+'" style="left:'+pos.x+'%;top:'+pos.y+'%"></span>');}
  for(const incident of state.incidents.filter(item=>item.status!=="resolved")){markers.push('<span class="incident-marker '+esc(incident.priority)+'" title="'+esc(incident.title+" • "+incident.priority.toUpperCase()+(incident.backup?" • Backup: "+incident.backupType:""))+'" style="left:'+incident.x+'%;top:'+incident.y+'%">!</span>');}
- return '<div class="map-controls"><button type="button" data-map-action="out" aria-label="Zoom out">−</button><button type="button" data-map-action="reset">Reset</button><button type="button" data-map-action="in" aria-label="Zoom in">＋</button></div><div class="map-stage"><div class="map-plane"><img class="official-map-image" src="'+esc(state.mapUrl||"https://api.erlc.gg/maps/fall_blank.png")+'" alt="Official ER:LC postal map" draggable="false"><div class="map-markers">'+markers.join("")+'</div></div><div class="map-overlay"><span class="map-tag">ER:LC LIVE MAP</span><span class="map-tag">'+state.players.length+' PLAYERS</span></div><div class="map-legend"><div class="legend-row"><i class="legend-dot" style="background:#5ca7ff"></i>Police</div><div class="legend-row"><i class="legend-dot" style="background:#f4bd61"></i>Sheriff</div><div class="legend-row"><i class="legend-dot" style="background:#f47777"></i>Fire</div><div class="legend-row"><i class="legend-dot" style="background:#42c99a"></i>EMS</div><div class="legend-row"><i class="legend-dot" style="background:#fff"></i>Emergency call</div><div class="legend-row"><i class="legend-dot" style="background:#e05252"></i>CAD incident</div></div></div>';
+ return markers.join("");
+}
+function mapMarkup(){
+ return '<div class="map-controls"><button type="button" data-map-action="out" aria-label="Zoom out">−</button><button type="button" data-map-action="reset">Reset</button><button type="button" data-map-action="in" aria-label="Zoom in">＋</button></div><div class="map-stage"><div class="map-plane"><img class="official-map-image" src="'+esc(state.mapUrl||"https://api.erlc.gg/maps/fall_blank.png")+'" alt="Official ER:LC postal map" draggable="false"><div class="map-markers"></div></div><div class="map-overlay"><span class="map-tag">ER:LC LIVE MAP</span><span class="map-tag map-player-total"></span></div><div class="map-legend"><div class="legend-row"><i class="legend-dot" style="background:#5ca7ff"></i>Police</div><div class="legend-row"><i class="legend-dot" style="background:#f4bd61"></i>Sheriff</div><div class="legend-row"><i class="legend-dot" style="background:#f47777"></i>Fire</div><div class="legend-row"><i class="legend-dot" style="background:#42c99a"></i>EMS</div><div class="legend-row"><i class="legend-dot" style="background:#fff"></i>Emergency call</div><div class="legend-row"><i class="legend-dot" style="background:#e05252"></i>CAD incident</div></div></div>';
 }
 function clampCamera(){const maxCamera=Math.max(0,(state.zoom-1)/(2*state.zoom));state.cameraX=Math.max(-maxCamera,Math.min(maxCamera,state.cameraX));state.cameraY=Math.max(-maxCamera,Math.min(maxCamera,state.cameraY));}
 function applyMapTransform(target){if(!target)return;const plane=target.querySelector(".map-plane");if(plane){plane.style.width=(state.zoom*100)+"%";plane.style.height=(state.zoom*100)+"%";plane.style.transform="translate(-50%,-50%) translate("+(-state.cameraX*100)+"%, "+(-state.cameraY*100)+"%)";}}
@@ -280,13 +289,92 @@ function bindMap(target){
   applyAllMapTransforms();
  };
 }
-function renderMap(target){if(!state.mapUrl){target.innerHTML='<div class="map-state">Loading official ER:LC map…</div>';return;}target.innerHTML=mapMarkup();const img=target.querySelector("img");img.draggable=false;img.ondragstart=e=>e.preventDefault();img.onerror=()=>{target.innerHTML='<div class="map-state">The official ER:LC map image could not be loaded.</div>';};bindMap(target);}
+function renderMap(target){
+ if(!state.mapUrl){target.innerHTML='<div class="map-state">Loading official ER:LC map…</div>';return;}
+ if(!target.querySelector(".map-stage")){
+  target.innerHTML=mapMarkup();
+  const img=target.querySelector("img");
+  img.draggable=false;
+  img.ondragstart=e=>e.preventDefault();
+  img.onerror=()=>{target.innerHTML='<div class="map-state">The official ER:LC map image could not be loaded.</div>';};
+  bindMap(target);
+ }
+ const markerLayer=target.querySelector(".map-markers");
+ if(markerLayer){
+  const markers=mapMarkerMarkup();
+  if(markerLayer.innerHTML!==markers)markerLayer.innerHTML=markers;
+ }
+ const playerTotal=target.querySelector(".map-player-total");
+ if(playerTotal)playerTotal.textContent=state.players.length+" PLAYERS";
+}
 function callName(call){return call.Description||call.PositionDescriptor||("Emergency call "+(call.CallNumber??""));}
 function renderCalls(){const calls=visibleCalls();$("call-count").textContent=String(state.calls.length);$("calls-count").textContent=String(state.calls.length);const html=calls.length?calls.map(c=>'<div class="list-item"><div><strong>'+esc("Call "+(c.CallNumber??"—")+" • "+callName(c))+'</strong><small>'+esc(c.Team||"Emergency")+" • "+esc(c.PositionDescriptor||"Location unavailable")+'</small></div><div class="list-meta">'+esc(c.StartedAt?new Date(Number(c.StartedAt)*1000).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}):"Active")+'</div></div>').join(""):'<div class="empty">No active emergency calls.</div>';$("overview-calls").innerHTML=html;$("calls-list").innerHTML=html;}
 function renderPlayers(){const players=visiblePlayers();$("player-count").textContent=String(state.players.length);$("map-player-count").textContent=state.players.filter(playerPosition).length+" players plotted";const rows=players.map(p=>{const loc=p.Location||{};return '<tr><td><span class="player-name">'+esc(playerName(p.Player))+'</span></td><td>'+esc(p.Callsign||"—")+'</td><td>'+esc(p.Team||"Unknown")+'</td><td>'+esc(loc.PostalCode||"—")+'</td><td>'+esc([loc.BuildingNumber,loc.StreetName].filter(Boolean).join(" ")||"—")+'</td></tr>';}).join("");$("players-table").innerHTML=rows||'<tr><td colspan="5" class="empty">No players match this search.</td></tr>';const duty=state.players.filter(p=>String(p.Team||"").toLowerCase()!=="civilian").slice(0,8);$("overview-players").innerHTML=duty.length?duty.map(p=>'<div class="list-item"><div><strong>'+esc(playerName(p.Player))+'</strong><small>'+esc(p.Team||"Unknown")+'</small></div><div class="list-meta">'+esc(p.Callsign||"On duty")+'</div></div>').join(""):'<div class="empty">No non-civilian players are currently online.</div>';}
-function render(){const server=state.server||{};$("stat-players").textContent=String(server.CurrentPlayers??state.players.length);$("stat-calls").textContent=String(state.calls.length);$("stat-teams").textContent=String(new Set(state.players.filter(p=>String(p.Team||"").trim().toLowerCase()!=="civilian").map(p=>String(p.Team||"").trim()).filter(Boolean).map(team=>team.toLowerCase())).size);$("server-name").textContent=server.Name||"ER:LC private server";$("last-updated").textContent="Updated "+new Date(state.lastSuccess).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"});renderMap($("map-preview"));renderMap($("map-full"));renderMap($("map-incidents"));renderPlayers();renderCalls();renderIncidents();}
+function render(){
+ const server=state.server||{};
+ $("stat-players").textContent=String(server.CurrentPlayers??state.players.length);
+ $("stat-calls").textContent=String(state.calls.length);
+ $("stat-teams").textContent=String(new Set(state.players.filter(p=>String(p.Team||"").trim().toLowerCase()!=="civilian").map(p=>String(p.Team||"").trim()).filter(Boolean).map(team=>team.toLowerCase())).size);
+ $("server-name").textContent=server.Name||"ER:LC private server";
+ if(state.stale){
+  const age=Math.max(0,Math.floor((Date.now()-state.lastSuccess)/1000));
+  $("last-updated").textContent="Showing last update from "+age+"s ago";
+ }else{
+  $("last-updated").textContent="Updated "+new Date(state.lastSuccess).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"});
+ }
+ renderMap($("map-preview"));renderMap($("map-full"));renderMap($("map-incidents"));renderPlayers();renderCalls();renderIncidents();
+}
 function loadMap(){state.mapUrl="/api/v1/map-image";renderMap($("map-preview"));renderMap($("map-full"));renderMap($("map-incidents"));}
-async function refresh(){if(state.loading)return;state.loading=true;try{const response=await fetchRead("/api/v1/erlc/live",{headers:{accept:"application/json"},cache:"no-store"});const payload=await response.json();if(!response.ok||!payload.ok)throw new Error(payload.error||"ER:LC API request failed.");state.server=payload.server||{};state.players=Array.isArray(payload.players)?payload.players:[];state.calls=Array.isArray(payload.emergencyCalls)?payload.emergencyCalls:[];state.lastSuccess=Date.now();setConnection("online","ER:LC CONNECTED");render();}catch(error){setConnection("error","ER:LC CONNECTION ERROR");if(!state.lastSuccess){$("map-preview").innerHTML='<div class="map-state">'+esc(error.message||"Unable to load ER:LC data.")+'</div>';$("map-full").innerHTML='<div class="map-state">'+esc(error.message||"Unable to load ER:LC data.")+'</div>';$("overview-players").innerHTML='<div class="empty">ER:LC data is unavailable.</div>';$("overview-calls").innerHTML='<div class="empty">ER:LC data is unavailable.</div>';$("players-table").innerHTML='<tr><td colspan="5" class="empty">ER:LC data is unavailable.</td></tr>';$("calls-list").innerHTML='<div class="empty">ER:LC data is unavailable.</div>';}}finally{state.loading=false;}}
+async function refresh(){
+ if(state.loading||Date.now()<state.nextRefreshAt)return;
+ state.loading=true;
+ let serverRetryAfter=0;
+ try{
+  const response=await fetchRead("/api/v1/erlc/live",{headers:{accept:"application/json"},cache:"no-store"},1);
+  const payload=await response.json();
+  serverRetryAfter=parseRetryAfter(response,payload);
+  if(!response.ok||!payload.ok)throw new Error(payload.error||"ER:LC API request failed.");
+  state.server=payload.server||{};
+  state.players=Array.isArray(payload.players)?payload.players:[];
+  state.calls=Array.isArray(payload.emergencyCalls)?payload.emergencyCalls:[];
+  const fetchedAt=Date.parse(String(payload.fetchedAt||""));
+  state.lastSuccess=Number.isFinite(fetchedAt)?fetchedAt:Date.now();
+  state.stale=payload.stale===true;
+  state.retryDelayMs=0;
+  const refreshAfter=Number(payload.refreshAfterSeconds)||5;
+  state.nextRefreshAt=Date.now()+Math.max(1,refreshAfter)*1000;
+  if(state.stale){
+   const age=Math.max(0,Math.floor((Date.now()-state.lastSuccess)/1000));
+   setConnection("stale","ER:LC DELAYED • "+age+"s old");
+  }else{
+   setConnection("online","ER:LC CONNECTED");
+  }
+  render();
+ }catch(error){
+  if(serverRetryAfter>0){
+   state.retryDelayMs=serverRetryAfter*1000;
+   state.nextRefreshAt=Date.now()+state.retryDelayMs;
+  }else{
+   state.retryDelayMs=Math.min(30000,Math.max(5000,state.retryDelayMs?state.retryDelayMs*2:5000));
+   state.nextRefreshAt=Date.now()+state.retryDelayMs;
+  }
+  state.stale=true;
+  const age=state.lastSuccess?Math.max(0,Math.floor((Date.now()-state.lastSuccess)/1000)):0;
+  if(state.lastSuccess){
+   setConnection(age<=45?"stale":"error",age<=45?"ER:LC DELAYED • "+age+"s old":"ER:LC CONNECTION ERROR");
+  }else{
+   setConnection("error","ER:LC CONNECTION ERROR");
+   $("map-preview").innerHTML='<div class="map-state">'+esc(error.message||"Unable to load ER:LC data.")+'</div>';
+   $("map-full").innerHTML='<div class="map-state">'+esc(error.message||"Unable to load ER:LC data.")+'</div>';
+   $("overview-players").innerHTML='<div class="empty">ER:LC data is unavailable.</div>';
+   $("overview-calls").innerHTML='<div class="empty">ER:LC data is unavailable.</div>';
+   $("players-table").innerHTML='<tr><td colspan="5" class="empty">ER:LC data is unavailable.</td></tr>';
+   $("calls-list").innerHTML='<div class="empty">ER:LC data is unavailable.</div>';
+  }
+ }finally{
+  state.loading=false;
+ }
+}
 $("start-incident").addEventListener("click",()=>{state.placingIncident=!state.placingIncident;$("start-incident").classList.toggle("active",state.placingIncident);$("start-incident").textContent=state.placingIncident?"Click map to place…":"＋ Create incident";});
 $("cancel-incident").addEventListener("click",closeIncidentModal);
 $("close-incident").addEventListener("click",closeIncidentModal);
@@ -312,10 +400,10 @@ document.addEventListener("click",event=>{const action=event.target.closest("[da
 document.addEventListener("click",event=>{const button=event.target.closest("[data-view]");if(button)setView(button.dataset.view);});
 $("search").addEventListener("input",()=>{renderPlayers();renderCalls();});
 setView("overview");loadMap();refresh();checkCadAccess();
-setInterval(()=>{if(!document.hidden)refresh();},15000);
+setInterval(()=>{if(!document.hidden&&Date.now()>=state.nextRefreshAt)refresh();},1000);
 setInterval(()=>{if(!document.hidden)loadIncidents();},30000);
 setInterval(()=>{if(!document.hidden)checkCadAccess();},120000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden){refresh();checkCadAccess();loadIncidents();}});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){if(Date.now()>=state.nextRefreshAt)refresh();checkCadAccess();loadIncidents();}});
 })();
 </script>
 </body>
