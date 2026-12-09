@@ -71,7 +71,7 @@ Run `npm run migrate` to apply the SQL migrations. CI runs both migrations again
 
 ### CAD map and incident locations
 
-The CAD uses the official `https://api.erlc.gg/maps/snow_postals.png` image and the documented coordinate axes: (0, 0) at the map centre, positive X to the right, and positive Z down. The documentation's image-size statement is 3121×3121, but a direct read of the current upstream PNG returns 5355×5355; CI measures the live PNG header and checks the configured source. The current world-scale value is calibrated using ER:LC's documented sample (-420, 275) / postal 403 / Independence Parkway. ER:LC's docs do not specify a world-unit-to-pixel multiplier, so the scale still needs verification against another real in-game coordinate and its map location before claiming the map calibration is final.
+The CAD uses the official `https://api.erlc.gg/maps/snow_postals.png` image and the documented coordinate axes: (0, 0) at the map centre, positive X to the right, and positive Z down. ER:LC's coordinate space spans 3121 units, while the current upstream PNG raster is 5355×5355 pixels. The CAD scales the 3121-unit world span across the measured raster instead of assuming one pixel per world unit. The transform is checked against ER:LC's documented sample (-420, 275) / postal 403 / Independence Parkway; a second live player-location sample is still needed to confirm its real-world alignment.
 
 CAD incident creation requires a street name or postal code as a readable location reference, and stores the clicked map percentage plus the derived world X/Z values. Background polling pauses when the browser tab is hidden, and the live data, incidents and access checks use reduced intervals and bounded transient-error retries.
 
