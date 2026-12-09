@@ -18,7 +18,10 @@ const required = [
   '/api/v1/erlc/live',
   '/api/v1/map-image',
   'OFFICIAL ER:LC MAP',
-  'setInterval(()=>{if(!document.hidden)refresh();},15000)',
+  'nextRefreshAt:0',
+  'function parseRetryAfter(response,payload)',
+  'if(!document.hidden&&Date.now()>=state.nextRefreshAt)refresh();',
+  'payload.refreshAfterSeconds',
   'setInterval(()=>{if(!document.hidden)loadIncidents();},30000)',
   'setInterval(()=>{if(!document.hidden)checkCadAccess();},120000)',
   'document.addEventListener("visibilitychange"',
@@ -55,6 +58,11 @@ const forbidden = [
 ];
 const missing = required.filter(value => !html.includes(value));
 if (!api.includes("https://api.erlc.gg/maps/snow_postals.png")) missing.push("API uses official snow_postals.png");
+if (!api.includes("const LIVE_CACHE_SECONDS = 5;") ||
+    !api.includes("const LIVE_MAX_STALE_SECONDS = 45;") ||
+    !api.includes('response.status === 429 || response.headers.has("retry-after")')) {
+  missing.push("API uses adaptive ER:LC refresh and respects cooldowns");
+}
 if (!api.includes("postal_code") || !api.includes("street_name") || !api.includes("coordinate_x") || !api.includes("coordinate_z")) missing.push("API persists incident postal, street and world-coordinate fields");
 const present = forbidden.filter(value => html.includes(value));
 if (missing.length) throw new Error("CAD is missing required live features: " + missing.join(", "));
