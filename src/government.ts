@@ -191,17 +191,38 @@ async function createAgency(db: Db, env: GovernmentEnv, discordId: string, body:
 
 async function agencyRoles(request: Request, db: Db, env: GovernmentEnv, discordId: string, agencyId: string): Promise<Response> {
   if (request.method === "GET") {
-    const allowed = await ensureAgencyAccess(db, env, discordId, agencyId, "agency.members.read");
-    if (!allowed) return response({ ok: false, error: "You do not have permission to view agency roles." }, 403);
+    const platformAdmin = await hasPlatformAdminAccess(db, env, discordId);
+    const viewer = await db.execute({
+      sql: `SELECT ar.permissions_json FROM agency_memberships am
+        JOIN agency_roles ar ON ar.id = am.agency_role_id
+        JOIN agencies a ON a.id = am.agency_id
+        WHERE am.agency_id = ? AND am.user_id = ? AND am.membership_status = 'active' AND a.agency_status = 'active'
+        LIMIT 1`,
+      args: [agencyId, `discord:${discordId}`]
+    });
+    let viewerPermissions: string[] = [];
+    try {
+      const parsed = JSON.parse(String(viewer.rows[0]?.permissions_json ?? "[]")) as unknown;
+      if (Array.isArray(parsed)) viewerPermissions = parsed.map(String);
+    } catch {}
+    const can = (permission: string) => platformAdmin || viewerPermissions.includes("*") ||
+      viewerPermissions.includes(permission) || viewerPermissions.includes(permission.split(".")[0] + ".*");
+    if (!can("agency.members.read")) return response({ ok: false, error: "You do not have permission to view agency roles." }, 403);
     const result = await db.execute({
       sql: "SELECT id, role_key, name, permission_level, permissions_json FROM agency_roles WHERE agency_id = ? ORDER BY permission_level DESC, name",
       args: [agencyId]
     });
-    return response({ ok: true, roles: result.rows.map(row => {
-      let permissions: unknown[] = [];
-      try { permissions = JSON.parse(String(row.permissions_json ?? "[]")) as unknown[]; } catch {}
-      return { id: row.id, key: row.role_key, name: row.name, level: row.permission_level, permissions };
-    }) });
+    return response({
+      ok: true,
+      canManageRoles: can("agency.roles.manage"),
+      canManageMembers: can("agency.members.manage"),
+      canWritePersonnel: can("personnel.write"),
+      roles: result.rows.map(row => {
+        let permissions: unknown[] = [];
+        try { permissions = JSON.parse(String(row.permissions_json ?? "[]")) as unknown[]; } catch {}
+        return { id: row.id, key: row.role_key, name: row.name, level: row.permission_level, permissions };
+      })
+    });
   }
   if (request.method !== "POST") return response({ ok: false, error: "Method not allowed." }, 405);
   if (!(await ensureAgencyAccess(db, env, discordId, agencyId, "agency.roles.manage"))) {
@@ -244,8 +265,8 @@ async function agencyMembers(request: Request, db: Db, env: GovernmentEnv, disco
     const allowed = await ensureAgencyAccess(db, env, discordId, agencyId, "agency.members.read");
     if (!allowed) return response({ ok: false, error: "You do not have permission to view this agency's members." }, 403);
     const result = await db.execute({
-      sql: `SELECT am.id, am.user_id, substr(am.user_id, 9) AS discord_id, am.callsign, am.badge_number, am.membership_status, am.joined_at,
-        ar.id AS role_id, ar.role_key, ar.name AS role_name
+      sql: `SELECT am.id, am.user_id, substr(am.user_id, 9) AS discord_id, am.callsign, am.badge_number, am.membership_status, am.joined_at, am.created_at,
+        ar.id AS role_id, ar.role_key, ar.name AS role_name, ar.permission_level AS role_level
         FROM agency_memberships am LEFT JOIN agency_roles ar ON ar.id = am.agency_role_id
         WHERE am.agency_id = ? ORDER BY am.created_at`,
       args: [agencyId]
@@ -264,12 +285,16 @@ async function agencyMembers(request: Request, db: Db, env: GovernmentEnv, disco
   const role = await db.execute({ sql: "SELECT id FROM agency_roles WHERE id = ? AND agency_id = ?", args: [roleId, agencyId] });
   if (!role.rows.length) return response({ ok: false, error: "That role does not belong to this agency." }, 400);
   const userId = await ensureUser(db, target);
+  const callsign = String(body.callsign ?? "").trim().slice(0, 40);
+  const badgeNumber = String(body.badgeNumber ?? "").trim().slice(0, 40);
   await db.execute({
-    sql: `INSERT INTO agency_memberships (id, agency_id, user_id, agency_role_id, membership_status, joined_at, created_at, updated_at)
-      VALUES (?, ?, ?, ?, 'active', ?, ?, ?)
+    sql: `INSERT INTO agency_memberships (id, agency_id, user_id, agency_role_id, membership_status, joined_at, created_at, updated_at, callsign, badge_number)
+      VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)
       ON CONFLICT(agency_id, user_id) DO UPDATE SET agency_role_id = excluded.agency_role_id,
+      callsign = CASE WHEN excluded.callsign <> '' THEN excluded.callsign ELSE agency_memberships.callsign END,
+      badge_number = CASE WHEN excluded.badge_number <> '' THEN excluded.badge_number ELSE agency_memberships.badge_number END,
       membership_status = 'active', updated_at = excluded.updated_at`,
-    args: [id(), agencyId, userId, roleId, now(), now(), now()]
+    args: [id(), agencyId, userId, roleId, now(), now(), now(), callsign, badgeNumber]
   });
   await audit(db, discordId, "agency.member.added_or_updated", "agency", agencyId, { targetDiscordId: target, roleId });
   return response({ ok: true, discordId: target, roleId }, 201);
@@ -566,24 +591,53 @@ async function createPersonnelAction(request: Request, db: Db, env: GovernmentEn
     return response({ ok: false, error: "A valid target, action type and reason are required." }, 400);
   }
   if (!(await verified(db, target))) return response({ ok: false, error: "The target must have a verified Roblox account." }, 400);
-  const member = await db.execute({ sql: "SELECT id FROM agency_memberships WHERE agency_id = ? AND user_id = ? AND membership_status = 'active'", args: [agencyId, "discord:" + target] });
+  const member = await db.execute({
+    sql: `SELECT am.id, am.agency_role_id, ar.name AS role_name
+      FROM agency_memberships am LEFT JOIN agency_roles ar ON ar.id = am.agency_role_id
+      WHERE am.agency_id = ? AND am.user_id = ? AND am.membership_status = 'active'`,
+    args: [agencyId, "discord:" + target]
+  });
   if (!member.rows.length && actionType !== "termination") return response({ ok: false, error: "The target must be an active member of this agency." }, 400);
+
+  const newRankRoleId = String(body.newRankRoleId ?? "").trim();
+  if (newRankRoleId && !["promotion", "demotion"].includes(actionType)) {
+    return response({ ok: false, error: "A roster role can only be assigned as part of a promotion or demotion." }, 400);
+  }
+  let previousRank = String(body.previousRank ?? "").slice(0, 80);
+  let newRank = String(body.newRank ?? "").slice(0, 80);
+  if (newRankRoleId) {
+    if (!member.rows.length) return response({ ok: false, error: "The target must be an active agency member before changing their rank." }, 400);
+    const role = await db.execute({
+      sql: "SELECT id, name FROM agency_roles WHERE id = ? AND agency_id = ?",
+      args: [newRankRoleId, agencyId]
+    });
+    if (!role.rows.length) return response({ ok: false, error: "The selected rank does not belong to this agency." }, 400);
+    previousRank = String(member.rows[0].role_name ?? previousRank).slice(0, 80);
+    newRank = String(role.rows[0].name).slice(0, 80);
+  }
+
   const evidence = parseJsonArray(body.evidence, 10) ?? [];
   const recordId = id();
   await db.execute({
     sql: `INSERT INTO agency_personnel_actions
       (id, agency_id, target_discord_id, action_type, previous_rank, new_rank, reason, evidence_json, created_by_discord_id, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    args: [recordId, agencyId, target, actionType, String(body.previousRank ?? "").slice(0, 80), String(body.newRank ?? "").slice(0, 80), reason, JSON.stringify(evidence), discordId, now()]
+    args: [recordId, agencyId, target, actionType, previousRank, newRank, reason, JSON.stringify(evidence), discordId, now()]
   });
+  if (newRankRoleId) {
+    await db.execute({
+      sql: "UPDATE agency_memberships SET agency_role_id = ?, updated_at = ? WHERE id = ?",
+      args: [newRankRoleId, now(), member.rows[0].id]
+    });
+  }
   if (actionType === "termination") {
     await db.execute({
       sql: "UPDATE agency_memberships SET membership_status = 'removed', updated_at = ? WHERE agency_id = ? AND user_id = ?",
       args: [now(), agencyId, "discord:" + target]
     });
   }
-  await audit(db, discordId, "personnel.action.created", "personnel_action", recordId, { agencyId, target, actionType });
-  return response({ ok: true, id: recordId }, 201);
+  await audit(db, discordId, "personnel.action.created", "personnel_action", recordId, { agencyId, target, actionType, previousRank, newRank });
+  return response({ ok: true, id: recordId, previousRank, newRank }, 201);
 }
 
 async function createDocument(request: Request, db: Db, env: GovernmentEnv, discordId: string, body: Record<string, unknown>): Promise<Response> {
