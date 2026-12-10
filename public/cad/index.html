@@ -20,7 +20,7 @@ main{min-width:0}.topbar{height:70px;border-bottom:1px solid var(--line);display
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px;margin-bottom:16px}.stat{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:15px 16px;min-width:0}.stat-label{color:#8fa4bd;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}.stat-value{font:800 25px Manrope,sans-serif;margin:10px 0 3px}.stat-foot{font-size:10px;color:#8195ad}
 .workspace-grid{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(300px,.8fr);gap:15px;align-items:start}.map-workspace{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(290px,.8fr);gap:15px;align-items:start}.map-primary{min-width:0}.incident-panel{position:sticky;top:84px;min-width:0}.incident-panel .incident-list{max-height:calc(82vh - 155px);overflow:auto}.stack{display:grid;gap:15px;min-width:0}.panel{background:var(--panel);border:1px solid var(--line);border-radius:11px;min-width:0;overflow:hidden}.panel-head{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px}.panel-title{font:700 12px Manrope,sans-serif}.panel-sub{font-size:10px;color:var(--muted);margin-top:4px}.panel-tools{display:flex;align-items:center;gap:7px}.pill{display:inline-flex;align-items:center;border-radius:20px;padding:4px 8px;font-size:8px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;border:1px solid #315b80;background:#1b3653;color:#92c7ff}
 .map-frame{height:430px;position:relative;background:#0d1823;overflow:hidden}.map-stage{position:absolute;height:100%;aspect-ratio:1/1;left:50%;top:0;transform:translateX(-50%);background:#152633;overflow:hidden;border-left:1px solid #263d4f;border-right:1px solid #263d4f}.official-map-image{width:100%;height:100%;display:block;object-fit:contain;user-select:none;pointer-events:none}.map-markers{position:absolute;inset:0}.player-marker{position:absolute;transform:translate(-50%,-50%);width:14px;height:14px;min-width:14px;aspect-ratio:1/1;padding:0;appearance:none;border-radius:50%;border:2px solid #e8f4ff;box-shadow:0 1px 7px #000b;cursor:pointer;z-index:2}.player-marker:focus-visible{outline:2px solid #fff;outline-offset:3px;z-index:6}.player-tooltip{position:absolute;left:calc(100% + 9px);top:50%;transform:translateY(-50%);white-space:nowrap;z-index:6;padding:6px 9px;border:1px solid #54708d;border-radius:6px;background:#0d1a2bf2;color:#fff;font-size:10px;font-weight:700;letter-spacing:.02em;box-shadow:0 3px 12px #0009;opacity:0;visibility:hidden;transition:none;pointer-events:none}.player-marker:hover .player-tooltip,.player-marker:focus-visible .player-tooltip{opacity:1;visibility:visible}.player-marker.tooltip-left .player-tooltip{left:auto;right:calc(100% + 9px)}.player-marker.police{background:#5ca7ff}.player-marker.sheriff{background:#f4bd61}.player-marker.fire{background:#f47777}.player-marker.ems{background:#42c99a}.player-marker.other{background:#b49aff}.call-marker{position:absolute;transform:translate(-50%,-50%);width:18px;height:18px;border:2px solid #fff;background:#f47777;border-radius:5px;box-shadow:0 2px 8px #000b}.map-overlay{position:absolute;left:10px;top:10px;display:flex;gap:7px}.map-tag{background:#0d1a2bdc;border:1px solid #314961;color:#c5d5e5;padding:6px 9px;border-radius:6px;font-size:9px;font-weight:700;letter-spacing:.08em}.map-legend{position:absolute;right:10px;bottom:10px;background:#0d1a2be8;border:1px solid #314961;padding:9px 11px;border-radius:8px;display:grid;gap:7px;font-size:9px;color:#aebfd0}.legend-row{display:flex;align-items:center;gap:7px}.legend-dot{width:7px;height:7px;border-radius:50%;display:inline-block}.map-state{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:#b8c8d8;font-size:11px;background:#142332e8}
-.map-frame{touch-action:none;cursor:move;overscroll-behavior:contain;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}.map-frame.dragging{cursor:move}.map-frame *{-webkit-user-select:none;user-select:none;-webkit-user-drag:none}.map-frame img{-webkit-user-drag:none;user-drag:none;pointer-events:none}.map-stage{overflow:hidden}.map-plane{position:absolute;left:50%;top:50%;width:100%;height:100%;transform:translate(-50%,-50%);will-change:width,height,transform}.map-plane .official-map-image{position:absolute;inset:0}.map-plane .map-markers{position:absolute;inset:0}
+.map-frame{touch-action:none;cursor:grab;overscroll-behavior:contain;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}.map-frame.dragging{cursor:grabbing}.map-frame *{-webkit-user-select:none;user-select:none;-webkit-user-drag:none}.map-frame img{-webkit-user-drag:none;user-drag:none;pointer-events:none}.map-stage{overflow:hidden}.map-plane{position:absolute;left:50%;top:50%;width:100%;height:100%;transform:translate(-50%,-50%);will-change:width,height,transform}.map-plane .official-map-image{position:absolute;inset:0}.map-plane .map-markers{position:absolute;inset:0}
 .map-controls{position:absolute;right:10px;top:10px;z-index:3;display:flex;gap:5px}.map-controls button,.map-place-btn{border:1px solid #38516d;background:#102239ed;color:#eaf1f8;border-radius:7px;padding:7px 10px;font-size:11px;font-weight:700}.map-controls button:hover,.map-place-btn:hover{background:#1b3c5e}.map-place-btn.active{background:#7b342f;border-color:#c96d63}.incident-marker{position:absolute;transform:translate(-50%,-50%);width:21px;height:21px;border-radius:50%;border:2px solid white;box-shadow:0 2px 9px #000c;display:grid;place-items:center;color:#fff;font-size:11px;font-weight:900;background:#e05252;z-index:2}.incident-marker.high{background:#e05252}.incident-marker.medium{background:#e49b38}.incident-marker.low{background:#4f9bd9}
 .incident-list{display:grid;gap:8px;padding:12px}.incident-row{border:1px solid var(--line);border-radius:8px;background:#101d2d;padding:10px 12px;display:flex;justify-content:space-between;gap:12px;align-items:center}.incident-row strong{font-size:11px}.incident-row small{display:block;color:#9aadc2;font-size:10px;margin-top:4px}.incident-badges{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}.incident-badge{font-size:8px;font-weight:800;border-radius:5px;padding:4px 6px;background:#263a51;color:#d9e8f7;text-transform:uppercase}.incident-badge.high{background:#5b292e;color:#ffc1c1}.incident-badge.resolved{background:#1e493e;color:#a6ead0}.incident-row button{border:1px solid #34516d;background:#172b42;color:#dbeafa;border-radius:6px;padding:6px 8px;font-size:9px;font-weight:700}.incident-row button:hover{background:#244465}
 .modal-backdrop{position:fixed;inset:0;background:#050b14d9;z-index:20;display:none;place-items:center;padding:16px}.modal-backdrop.open{display:grid}.incident-modal{width:min(520px,100%);background:#111c2c;border:1px solid #344a63;border-radius:13px;padding:19px;box-shadow:0 20px 70px #0009}.incident-modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.incident-modal-close{width:30px;height:30px;border:1px solid #344a63;border-radius:7px;background:#17283d;color:#dce8f4;font-size:19px;line-height:1}.incident-modal-close:hover{background:#633238;border-color:#94545b}.incident-modal h2{font:800 18px Manrope,sans-serif;margin:0 0 5px}.incident-modal p{font-size:11px;color:var(--muted);margin:0 0 15px}.incident-form{display:grid;grid-template-columns:1fr 1fr;gap:11px}.incident-form label{display:grid;gap:5px;font-size:10px;color:#a9bbce;font-weight:700}.incident-form label.full{grid-column:1/-1}.incident-form input,.incident-form select,.incident-form textarea{width:100%;background:#0b1726;border:1px solid #2d435d;color:var(--text);border-radius:7px;padding:9px;font:inherit;font-size:11px}.incident-form textarea{min-height:65px;resize:vertical}.incident-form .checkline{display:flex;align-items:center;gap:8px}.incident-form .checkline input{width:auto}.incident-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:15px}.incident-actions button{border:1px solid #344a63;border-radius:7px;padding:9px 13px;background:#17283d;color:var(--text);font-size:11px;font-weight:700}.incident-actions button.primary{background:#2865a0;border-color:#397dbb}
@@ -220,11 +220,43 @@ function mapMarkerMarkup(){
  return markers.join("");
 }
 function mapMarkup(){
- return '<div class="map-controls"><button type="button" data-map-action="out" aria-label="Zoom out">−</button><button type="button" data-map-action="reset">Reset</button><button type="button" data-map-action="in" aria-label="Zoom in">＋</button></div><div class="map-stage"><div class="map-plane"><img class="official-map-image" src="'+esc(state.mapUrl||"https://api.erlc.gg/maps/fall_blank.png")+'" alt="Official ER:LC postal map" draggable="false"><div class="map-markers"></div></div><div class="map-overlay"><span class="map-tag">ER:LC LIVE MAP</span><span class="map-tag map-player-total"></span></div><div class="map-legend"><div class="legend-row"><i class="legend-dot" style="background:#5ca7ff"></i>Police</div><div class="legend-row"><i class="legend-dot" style="background:#f4bd61"></i>Sheriff</div><div class="legend-row"><i class="legend-dot" style="background:#f47777"></i>Fire</div><div class="legend-row"><i class="legend-dot" style="background:#42c99a"></i>EMS</div><div class="legend-row"><i class="legend-dot" style="background:#fff"></i>Emergency call</div><div class="legend-row"><i class="legend-dot" style="background:#e05252"></i>CAD incident</div></div></div>';
+ return '<div class="map-controls"><button type="button" data-map-action="out" aria-label="Zoom out">−</button><button type="button" data-map-action="reset">Reset</button><button type="button" data-map-action="in" aria-label="Zoom in">＋</button></div><div class="map-stage"><div class="map-plane"><img class="official-map-image" src="'+esc(state.mapUrl||"https://api.erlc.gg/maps/fall_blank.png")+'" alt="Official ER:LC postal map" draggable="false"><div class="map-markers"></div></div><div class="map-overlay"><span class="map-tag">ER:LC LIVE MAP</span><span class="map-tag map-player-total"></span><span class="map-tag map-camera-scale">100% ZOOM</span></div><div class="map-legend"><div class="legend-row"><i class="legend-dot" style="background:#5ca7ff"></i>Police</div><div class="legend-row"><i class="legend-dot" style="background:#f4bd61"></i>Sheriff</div><div class="legend-row"><i class="legend-dot" style="background:#f47777"></i>Fire</div><div class="legend-row"><i class="legend-dot" style="background:#42c99a"></i>EMS</div><div class="legend-row"><i class="legend-dot" style="background:#fff"></i>Emergency call</div><div class="legend-row"><i class="legend-dot" style="background:#e05252"></i>CAD incident</div></div></div>';
 }
-function clampCamera(){const maxCamera=Math.max(0,(state.zoom-1)/(2*state.zoom));state.cameraX=Math.max(-maxCamera,Math.min(maxCamera,state.cameraX));state.cameraY=Math.max(-maxCamera,Math.min(maxCamera,state.cameraY));}
-function applyMapTransform(target){if(!target)return;const plane=target.querySelector(".map-plane");if(plane){plane.style.width=(state.zoom*100)+"%";plane.style.height=(state.zoom*100)+"%";plane.style.transform="translate(-50%,-50%) translate("+(-state.cameraX*100)+"%, "+(-state.cameraY*100)+"%)";}}
-function applyAllMapTransforms(){for(const id of ["map-full","map-preview","map-incidents"])applyMapTransform($(id));}
+function clampCamera(){
+ const maxCamera=Math.max(0,(state.zoom-1)/(2*state.zoom));
+ state.cameraX=Math.max(-maxCamera,Math.min(maxCamera,state.cameraX));
+ state.cameraY=Math.max(-maxCamera,Math.min(maxCamera,state.cameraY));
+}
+function setCameraZoom(nextZoom,anchorX=0.5,anchorY=0.5){
+ const oldZoom=state.zoom;
+ const newZoom=Math.max(1,Math.min(5,Number(nextZoom)||1));
+ const offsetX=Number(anchorX)-0.5,offsetY=Number(anchorY)-0.5;
+ state.cameraX+=offsetX*(1/oldZoom-1/newZoom);
+ state.cameraY+=offsetY*(1/oldZoom-1/newZoom);
+ state.zoom=newZoom;
+ clampCamera();
+ applyAllMapTransforms();
+}
+function resetCamera(){
+ state.zoom=1;
+ state.cameraX=0;
+ state.cameraY=0;
+ applyAllMapTransforms();
+}
+function applyMapTransform(target){
+ if(!target)return;
+ const plane=target.querySelector(".map-plane");
+ if(plane){
+  plane.style.width=(state.zoom*100)+"%";
+  plane.style.height=(state.zoom*100)+"%";
+  plane.style.transform="translate(-50%,-50%) translate("+(-state.cameraX*100)+"%, "+(-state.cameraY*100)+"%)";
+ }
+ const scale=target.querySelector(".map-camera-scale");
+ if(scale)scale.textContent=Math.round(state.zoom*100)+"% ZOOM";
+}
+function applyAllMapTransforms(){
+ for(const id of ["map-full","map-preview","map-incidents"])applyMapTransform($(id));
+}
 function openIncidentModal(point){state.pendingIncidentPoint=point;$("incident-modal").classList.add("open");$("incident-form").elements.title.focus();}
 function closeIncidentModal(){$("incident-modal").classList.remove("open");state.pendingIncidentPoint=null;}
 function renderIncidents(){
@@ -271,27 +303,87 @@ async function resolveIncident(id){
 }
 function bindMap(target){
  applyMapTransform(target);
- let dragging=false,startX=0,startY=0,originX=0,originY=0,moved=false;
- target.ondragstart=e=>{e.preventDefault();return false;};
- target.onpointerdown=e=>{if(e.target.closest(".map-controls,.player-marker,.call-marker,.incident-marker"))return;if(e.button!==0)return;e.preventDefault();dragging=true;moved=false;startX=e.clientX;startY=e.clientY;originX=state.cameraX;originY=state.cameraY;target.classList.add("dragging");try{target.setPointerCapture(e.pointerId);}catch{}};
- target.onpointermove=e=>{if(!dragging)return;e.preventDefault();const dx=e.clientX-startX,dy=e.clientY-startY;if(Math.abs(dx)+Math.abs(dy)>4)moved=true;if(moved){const stage=target.querySelector(".map-stage"),bounds=stage?.getBoundingClientRect();if(!bounds?.width||!bounds?.height)return;const maxCamera=Math.max(0,(state.zoom-1)/(2*state.zoom));state.cameraX=Math.max(-maxCamera,Math.min(maxCamera,originX+dx/(bounds.width*state.zoom)));state.cameraY=Math.max(-maxCamera,Math.min(maxCamera,originY+dy/(bounds.height*state.zoom)));applyAllMapTransforms();}};
- target.onpointerup=e=>{if(!dragging)return;e.preventDefault();dragging=false;target.classList.remove("dragging");if(!moved&&state.placingIncident&&target.id==="map-incidents"){const plane=target.querySelector(".map-plane");const rect=plane.getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)return;const point={x:Math.max(0,Math.min(100,(e.clientX-rect.left)/rect.width*100)),y:Math.max(0,Math.min(100,(e.clientY-rect.top)/rect.height*100))};point.coordinateX=worldCoordinate(point.x,ERLC_MAP_X_OFFSET);point.coordinateZ=worldCoordinate(point.y,ERLC_MAP_Z_OFFSET);state.placingIncident=false;$("start-incident").classList.remove("active");$("start-incident").textContent="＋ Create incident";openIncidentModal(point);}};
- target.onpointercancel=()=>{dragging=false;target.classList.remove("dragging");};
- target.onwheel=e=>{
+ target.tabIndex=0;
+ target.setAttribute("role","region");
+ target.setAttribute("aria-label","Interactive ER:LC map. Drag to move the camera; use plus and minus to zoom.");
+ if(target.dataset.cameraBound==="true")return;
+ target.dataset.cameraBound="true";
+ let activePointer=null,startX=0,startY=0,originX=0,originY=0,moved=false;
+ const stage=()=>target.querySelector(".map-stage");
+ const isMapControl=e=>e.target instanceof Element&&e.target.closest(".map-controls,.player-marker,.call-marker,.incident-marker");
+ target.addEventListener("dragstart",e=>{e.preventDefault();return false;},true);
+ target.addEventListener("pointerdown",e=>{
+  if(isMapControl(e))return;
+  if(e.pointerType==="mouse"&&e.button!==0)return;
+  if(e.pointerType!=="touch"&&e.button!==0)return;
   e.preventDefault();
-  const stage=target.querySelector(".map-stage"),bounds=stage?.getBoundingClientRect();
+  activePointer=e.pointerId;
+  moved=false;
+  startX=e.clientX;
+  startY=e.clientY;
+  originX=state.cameraX;
+  originY=state.cameraY;
+  target.classList.add("dragging");
+  try{target.setPointerCapture(e.pointerId);}catch{}
+ },{passive:false});
+ target.addEventListener("pointermove",e=>{
+  if(activePointer!==e.pointerId)return;
+  e.preventDefault();
+  const dx=e.clientX-startX,dy=e.clientY-startY;
+  if(Math.abs(dx)+Math.abs(dy)>4)moved=true;
+  if(!moved)return;
+  const bounds=stage()?.getBoundingClientRect();
   if(!bounds?.width||!bounds?.height)return;
-  const anchorX=(e.clientX-bounds.left)/bounds.width-0.5;
-  const anchorY=(e.clientY-bounds.top)/bounds.height-0.5;
-  const oldZoom=state.zoom;
-  const newZoom=Math.max(0.75,Math.min(5,oldZoom*(e.deltaY<0?1.15:1/1.15)));
-  state.cameraX+=anchorX*(1/oldZoom-1/newZoom);
-  state.cameraY+=anchorY*(1/oldZoom-1/newZoom);
-  state.zoom=newZoom;
-  clampCamera();
+  const maxCamera=Math.max(0,(state.zoom-1)/(2*state.zoom));
+  state.cameraX=Math.max(-maxCamera,Math.min(maxCamera,originX+dx/(bounds.width*state.zoom)));
+  state.cameraY=Math.max(-maxCamera,Math.min(maxCamera,originY+dy/(bounds.height*state.zoom)));
   applyAllMapTransforms();
+ },{passive:false});
+ const finishPointer=(e,cancelled=false)=>{
+  if(activePointer===null||e.pointerId!==activePointer)return;
+  const wasClick=!moved;
+  activePointer=null;
+  target.classList.remove("dragging");
+  if(!cancelled&&wasClick&&state.placingIncident&&target.id==="map-incidents"){
+   const plane=target.querySelector(".map-plane");
+   const rect=plane?.getBoundingClientRect();
+   if(rect&&e.clientX>=rect.left&&e.clientX<=rect.right&&e.clientY>=rect.top&&e.clientY<=rect.bottom){
+    const point={x:Math.max(0,Math.min(100,(e.clientX-rect.left)/rect.width*100)),y:Math.max(0,Math.min(100,(e.clientY-rect.top)/rect.height*100))};
+    point.coordinateX=worldCoordinate(point.x,ERLC_MAP_X_OFFSET);
+    point.coordinateZ=worldCoordinate(point.y,ERLC_MAP_Z_OFFSET);
+    state.placingIncident=false;
+    $("start-incident").classList.remove("active");
+    $("start-incident").textContent="＋ Create incident";
+    openIncidentModal(point);
+   }
+  }
+  try{if(target.hasPointerCapture(e.pointerId))target.releasePointerCapture(e.pointerId);}catch{}
  };
+ target.addEventListener("pointerup",e=>finishPointer(e,false));
+ target.addEventListener("pointercancel",e=>finishPointer(e,true));
+ target.addEventListener("lostpointercapture",e=>finishPointer(e,true));
+ target.addEventListener("wheel",e=>{
+  if(e.target instanceof Element&&e.target.closest(".map-controls"))return;
+  e.preventDefault();
+  const bounds=stage()?.getBoundingClientRect();
+  if(!bounds?.width||!bounds?.height)return;
+  const anchorX=(e.clientX-bounds.left)/bounds.width;
+  const anchorY=(e.clientY-bounds.top)/bounds.height;
+  setCameraZoom(state.zoom*(e.deltaY<0?1.15:1/1.15),anchorX,anchorY);
+ },{passive:false});
+ target.addEventListener("keydown",e=>{
+  if(e.key==="+"||e.key==="="){e.preventDefault();setCameraZoom(state.zoom*1.25);}
+  else if(e.key==="-"||e.key==="_"){e.preventDefault();setCameraZoom(state.zoom/1.25);}
+  else if(e.key==="0"){e.preventDefault();resetCamera();}
+ });
+ target.querySelectorAll("[data-map-action]").forEach(button=>button.addEventListener("click",()=>{
+  const action=button.dataset.mapAction;
+  if(action==="in")setCameraZoom(state.zoom*1.25);
+  else if(action==="out")setCameraZoom(state.zoom/1.25);
+  else resetCamera();
+ }));
 }
+
 function renderMap(target){
  if(!state.mapUrl){target.innerHTML='<div class="map-state">Loading official ER:LC map…</div>';return;}
  if(!target.querySelector(".map-stage")){
@@ -400,7 +492,6 @@ $("incident-form").addEventListener("submit",async e=>{
 });
 document.addEventListener("click",event=>{const resolve=event.target.closest("[data-resolve]");if(resolve)resolveIncident(resolve.dataset.resolve);});
 const shell=document.querySelector(".shell"),sidebarToggle=$("sidebar-toggle");try{if(localStorage.getItem("gsrp_cad_sidebar_collapsed")==="true"){shell.classList.add("sidebar-collapsed");sidebarToggle.setAttribute("aria-expanded","false");}}catch{}sidebarToggle.addEventListener("click",()=>{const collapsed=shell.classList.toggle("sidebar-collapsed");sidebarToggle.setAttribute("aria-expanded",String(!collapsed));try{localStorage.setItem("gsrp_cad_sidebar_collapsed",String(collapsed));}catch{}});async function loadAdminDashboardLink(){try{const response=await fetch("/api/v1/me",{headers:{accept:"application/json"},cache:"no-store"});const payload=await response.json();if(response.ok&&payload.platformAdmin) $("admin-dashboard-link").hidden=false;}catch{}}loadAdminDashboardLink();
-document.addEventListener("click",event=>{const action=event.target.closest("[data-map-action]");if(action){const type=action.dataset.mapAction;if(type==="in")state.zoom=Math.min(5,state.zoom*1.25);else if(type==="out")state.zoom=Math.max(0.75,state.zoom/1.25);else{state.zoom=1;state.cameraX=0;state.cameraY=0;}clampCamera();applyAllMapTransforms();}});
 document.addEventListener("click",event=>{const button=event.target.closest("[data-view]");if(button)setView(button.dataset.view);});
 $("search").addEventListener("input",()=>{renderPlayers();renderCalls();});
 setView("overview");loadMap();refresh();checkCadAccess();

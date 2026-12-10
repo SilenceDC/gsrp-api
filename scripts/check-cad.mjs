@@ -26,7 +26,7 @@ const required = [
   'setInterval(()=>{if(!document.hidden)checkCadAccess();},120000)',
   'document.addEventListener("visibilitychange"',
   'function bindMap(',
-  'target.onwheel=e=>',
+  'target.addEventListener("wheel",e=>',
   '/api/v1/cad/incidents',
   'Close incident',
   'postalCode',
@@ -39,8 +39,14 @@ const required = [
   'ERLC_API_COORDINATE_SCALE = 5.5',
   'ERLC_MAP_X_OFFSET = 125.9',
   'ERLC_MAP_Z_OFFSET = 126.9',
-  'target.ondragstart=e=>{e.preventDefault();return false;}',
-  'e.preventDefault();dragging=true',
+  'target.addEventListener("dragstart",e=>{e.preventDefault();return false;},true)',
+  'target.addEventListener("pointerdown",e=>',
+  'target.addEventListener("pointermove",e=>',
+  'target.setPointerCapture(e.pointerId)',
+  'function setCameraZoom(nextZoom,anchorX=0.5,anchorY=0.5)',
+  'function applyMapTransform(target)',
+  'data-map-action="in"',
+  'img.draggable=false',
   'loadMap();refresh();'
 ];
 const forbidden = [
