@@ -319,7 +319,7 @@ async function dmUser(env: Env, userId: string, message: Record<string, unknown>
   const sent = await fetch(`https://discord.com/api/v10/channels/${channel.id}/messages`, { method: "POST", headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ ...message, allowed_mentions: { parse: [] } }) });
   if (!sent.ok) throw new Error("Discord could not send the application DM. Check that the bot can send direct messages.");
 }
-async function startApplication(interaction: Interaction, env: Env, discordId: string, formId: string): Promise<void> {
+async function startApplication(interaction: Interaction, env: Env, discordId: string, selectionId: string, selectionType: "form" | "agency" = "form"): Promise<void> {
   if (!interaction.guild_id || !env.TURSO_DATABASE_URL || !env.TURSO_AUTH_TOKEN) throw new Error("Applications are unavailable right now.");
   const db = createClient({ url: env.TURSO_DATABASE_URL, authToken: env.TURSO_AUTH_TOKEN });
   let session: ApplicationSession;
@@ -327,7 +327,7 @@ async function startApplication(interaction: Interaction, env: Env, discordId: s
     const result = await db.execute({ sql: `SELECT f.id AS form_id,f.agency_id,f.title,f.questions_json,a.name AS agency_name,f.is_open
       FROM agency_application_forms f JOIN agencies a ON a.id=f.agency_id
       JOIN agency_discord_channels c ON c.agency_id=a.id AND c.guild_id=? AND c.event_type='application'
-      WHERE f.id=? AND f.is_open=1 AND a.agency_status='active' LIMIT 1`, args: [interaction.guild_id, formId] });
+      WHERE f.${selectionType === "agency" ? "agency_id" : "id"}=? AND f.is_open=1 AND a.agency_status='active' LIMIT 1`, args: [interaction.guild_id, selectionId] });
     if (!result.rows.length) throw new Error("That department is not accepting applications in this server.");
     const row = result.rows[0];
     const questions = JSON.parse(String(row.questions_json)) as ApplicationQuestion[];
@@ -336,7 +336,8 @@ async function startApplication(interaction: Interaction, env: Env, discordId: s
   } finally { db.close(); }
   const sessionId = randomHex(12).toLowerCase();
   await env.VERIFY_SESSIONS.put(applicationSessionKey(sessionId), JSON.stringify(session), { expirationTtl: 7200 });
-  await dmUser(env, discordId, { content: `You started **${session.title}** for **${session.agencyName}**. Your answers are private. You can stop at any time by ignoring this DM.`, components: [actionRow({ type: 2, style: 1, label: "Start application", custom_id: `apply:next:${sessionId}` })] });
+  const firstQuestion = answerPrompt(sessionId, session);
+  await dmUser(env, discordId, { ...firstQuestion, content: `**${session.agencyName}** · ${session.title}\nYour answers are private.\n\n${firstQuestion.content}` });
 }
 async function saveApplicationAnswer(interaction: Interaction, env: Env, sessionId: string, answer: string | null): Promise<string> {
   const key = applicationSessionKey(sessionId);
@@ -413,6 +414,12 @@ async function handleApplicationInteraction(interaction: Interaction, env: Env, 
     return json({ type: 5, data: { flags: 64 } });
   }
   const customId = interaction.data?.custom_id ?? "";
+  if (interaction.type === 3 && customId.startsWith("apply:agency:")) {
+    const agencyId = customId.slice("apply:agency:".length);
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(agencyId)) return json(response("This application panel is invalid."));
+    ctx.waitUntil((async () => { try { await startApplication(interaction, env, discordId, agencyId, "agency"); await editOriginal(interaction, "I sent you a DM to start the application."); } catch (error) { await editOriginal(interaction, error instanceof Error ? error.message : "Could not start the application."); } })());
+    return json({ type: 5, data: { flags: 64 } });
+  }
   if (interaction.type === 3 && customId === "apply:form") {
     const formId = interaction.data?.values?.[0];
     if (!formId) return json(response("Choose a department to continue."));
