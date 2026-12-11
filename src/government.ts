@@ -258,6 +258,16 @@ async function manageAgency(request:Request,db:Db,env:GovernmentEnv,discordId:st
  const current=await db.execute({sql:"SELECT id,name,agency_status FROM agencies WHERE id=?",args:[agencyId]});
  if(!current.rows.length)return response({ok:false,error:"Department not found."},404);
  if(request.method==="DELETE"){
+  if(new URL(request.url).searchParams.get("permanent")==="true"){
+   if(String(current.rows[0].agency_status)!=="archived")return response({ok:false,error:"Archive the department before permanently deleting it."},409);
+   const deleted=await db.execute({
+    sql:"DELETE FROM agencies WHERE id=? AND NOT EXISTS(SELECT 1 FROM agency_memberships WHERE agency_id=?) AND NOT EXISTS(SELECT 1 FROM units WHERE agency_id=?) AND NOT EXISTS(SELECT 1 FROM incident_agencies WHERE agency_id=?) AND NOT EXISTS(SELECT 1 FROM government_documents WHERE agency_id=?) AND NOT EXISTS(SELECT 1 FROM agency_applications WHERE agency_id=?) AND NOT EXISTS(SELECT 1 FROM agency_personnel_actions WHERE agency_id=?)",
+    args:[agencyId,agencyId,agencyId,agencyId,agencyId,agencyId,agencyId]
+   });
+   if(!Number(deleted.rowsAffected||0))return response({ok:false,error:"This department has members, units, incidents, applications, documents or personnel history. It can be archived and restored instead of permanently deleted."},409);
+   await audit(db,discordId,"agency.deleted","agency",agencyId,{name:current.rows[0].name,permanent:true});
+   return response({ok:true,id:agencyId,deleted:true});
+  }
   await db.execute({sql:"UPDATE agencies SET agency_status='archived',updated_at=? WHERE id=?",args:[now(),agencyId]});
   await audit(db,discordId,"agency.archived","agency",agencyId,{name:current.rows[0].name});
   return response({ok:true,archived:true});

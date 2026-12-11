@@ -225,7 +225,7 @@ function renderAgencies() {
       '<label>Discord invite code or link<input class="field" name="discordInviteUrl" maxlength="120" value="' + esc(agency.discord_invite_url || "") + '" placeholder="discord.gg/example"></label>' +
       '<label>Status<select class="field" name="agencyStatus"><option value="active"' + (agency.agency_status === "active" ? " selected" : "") + '>Active</option><option value="archived"' + (agency.agency_status === "archived" ? " selected" : "") + '>Archived</option></select></label>' +
       '<div class="form-actions"><button class="button button-secondary">Save settings</button>' +
-      (agency.agency_status === "archived" ? '<button type="button" class="button button-primary" data-restore-agency="' + esc(agency.id) + '">Restore department</button>' : '<button type="button" class="button button-danger" data-delete-agency="' + esc(agency.id) + '">Archive department</button>') +
+      (agency.agency_status === "archived" ? '<button type="button" class="button button-primary" data-restore-agency="' + esc(agency.id) + '">Restore department</button><button type="button" class="button button-danger" data-permanent-delete-agency="' + esc(agency.id) + '">Delete empty department</button>' : '<button type="button" class="button button-danger" data-delete-agency="' + esc(agency.id) + '">Archive department</button>') +
       '</div></form></section>'
     : "";
   return '<div class="page-heading agency-page-heading"><div><div class="eyebrow">DEPARTMENT WORKSPACE</div><h1>' + esc(agency.name) + '</h1><p>Manage the roster, rank hierarchy and department records.</p></div><select id="agency-selector" class="field agency-select">' + agencyOptions() + '</select></div>' + admin + settings +
@@ -369,6 +369,8 @@ async function loadAgencyDetails() {
     if (deleteDepartment) deleteDepartment.addEventListener("click", () => changeAgencyStatus(agencyId, "archived"));
     const restoreDepartment = document.querySelector("[data-restore-agency]");
     if (restoreDepartment) restoreDepartment.addEventListener("click", () => changeAgencyStatus(agencyId, "active"));
+    const permanentlyDeleteDepartment = document.querySelector("[data-permanent-delete-agency]");
+    if (permanentlyDeleteDepartment) permanentlyDeleteDepartment.addEventListener("click", () => deleteAgencyPermanently(agencyId));
     $("agency-roles").querySelectorAll("[data-edit-role]").forEach(button => button.addEventListener("click", () => {
       const form = $("agency-roles").querySelector('[data-role-edit="' + button.dataset.editRole + '"]');
       if (form) form.hidden = !form.hidden;
@@ -450,6 +452,17 @@ async function changeAgencyStatus(agencyId, status) {
     await loadAgencies();
     renderMain();
     notify(status === "archived" ? "Department deleted from active lists." : "Department restored.", "success");
+  } catch (error) { notify(error.message, "error"); }
+}
+async function deleteAgencyPermanently(agencyId) {
+  const agency = state.agencies.find(item => String(item.id) === String(agencyId));
+  const label = agency ? agency.name : "this department";
+  if (!confirm("Permanently delete the empty department " + label + "? Departments with history must stay archived so their records are preserved.")) return;
+  try {
+    await api("/api/v1/government/agencies/" + encodeURIComponent(agencyId) + "?permanent=true", { method: "DELETE" });
+    await loadAgencies();
+    renderMain();
+    notify("Empty department deleted.", "success");
   } catch (error) { notify(error.message, "error"); }
 }
 async function saveAgencyRoleSubmit(event) {
