@@ -483,8 +483,10 @@ async function saveAgencyRoleSubmit(event) {
   } catch (error) { notify(error.message, "error"); }
 }
 function discordChannelSelect(eventType, label, config) {
-  const selected = (config.channelMap || {})[eventType] || "";
-  return '<label class="discord-channel-row"><span>' + esc(label) + '</span><select class="field" data-discord-channel="' + esc(eventType) + '"><option value="">Not configured</option>' +
+  const isPanel = eventType === "application_panel";
+  const selected = isPanel ? (config.applicationPanelChannelId || "") : (config.channelMap || {})[eventType] || "";
+  const dataAttribute = isPanel ? 'data-discord-panel-channel' : 'data-discord-channel="' + esc(eventType) + '"';
+  return '<label class="discord-channel-row"><span>' + esc(label) + '</span><select class="field" ' + dataAttribute + '><option value="">Not configured</option>' +
     (config.channels || []).map(channel => '<option value="' + esc(channel.id) + '"' + (String(channel.id) === String(selected) ? " selected" : "") + '># ' + esc(channel.name) + '</option>').join("") + '</select></label>';
 }
 async function loadAgencyDiscordConfig(agencyId, requestedGuildId) {
@@ -500,7 +502,7 @@ async function loadAgencyDiscordConfig(agencyId, requestedGuildId) {
     }
     const selectedGuild = config.guildId || config.guilds[0].id;
     const channelEvents = [
-      ["application","Applications and decisions"],["promotion","Promotions"],["demotion","Demotions"],
+      ["application","Application review and decisions"],["application_panel","Application panel message"],["promotion","Promotions"],["demotion","Demotions"],
       ["infraction","Infractions"],["strike","Strikes"],["suspension","Suspensions"],
       ["commendation","Commendations"],["termination","Terminations"],["resignation","Resignations"],
       ["leave_of_absence","Leave of absence"],["appeal","Appeals"],["transfer","Transfers"],["note","Other personnel notes"]
@@ -527,6 +529,7 @@ async function loadAgencyDiscordConfig(agencyId, requestedGuildId) {
       event.preventDefault();
       const channels = {};
       form.querySelectorAll("[data-discord-channel]").forEach(select => { channels[select.dataset.discordChannel] = select.value; });
+      const applicationPanelChannelId = form.querySelector("[data-discord-panel-channel]")?.value || "";
       const rolePermissions = [], rankMappings = [];
       form.querySelectorAll("[data-config-role]").forEach(marker => {
         const roleId = marker.dataset.configRole;
@@ -538,7 +541,7 @@ async function loadAgencyDiscordConfig(agencyId, requestedGuildId) {
       });
       try {
         await api("/api/v1/government/agencies/" + encodeURIComponent(agencyId) + "/discord-config", {
-          method: "PUT", body: json({ guildId: selectedGuild, channels, rolePermissions, rankMappings })
+          method: "PUT", body: json({ guildId: selectedGuild, channels, applicationPanelChannelId, rolePermissions, rankMappings })
         });
         notify("Discord roles and activity channels saved.", "success");
         await loadAgencyDiscordConfig(agencyId, selectedGuild);
@@ -636,7 +639,7 @@ async function loadApplications() {
       '<textarea class="field" name="description" rows="2" placeholder="Instructions for applicants">' + esc(form?.description || "") + '</textarea>' +
       '<div class="application-question-builder"><div class="panel-heading"><div><strong>Questions <span id="application-question-count">' + (questions.length || 1) + '/20</span></strong><p>Applicants answer these in order by private Discord message or on the website.</p></div><button class="button button-small" type="button" id="add-application-question">Add question</button></div><div id="application-question-list">' + (questions.length ? questions : [{ type: "short_text", required: false }]).map(renderApplicationQuestionEditor).join("") + '</div></div>' +
       '<label class="toggle"><input type="checkbox" name="isOpen"' + (Number(form?.is_open) === 1 ? " checked" : "") + '> Accept applications</label>' +
-      '<button class="button button-secondary">Save form</button></form>';
+      '<div class="form-actions"><button class="button button-secondary">Save form</button><button class="button button-primary" type="button" id="publish-application-panel">Post/update Discord panel</button></div></form>';
   }
 
   if (form && Number(form.is_open) === 1) {
@@ -656,6 +659,7 @@ async function loadApplications() {
   if (configForm) {
     configForm.addEventListener("submit", saveApplicationForm);
     bindApplicationQuestionEditor(configForm);
+    $("publish-application-panel").addEventListener("click", publishApplicationPanel);
   }
   const submitForm = $("submit-application-form");
   if (submitForm) submitForm.addEventListener("submit", submitApplication);
@@ -685,6 +689,16 @@ async function loadApplications() {
   } catch (error) {
     listEl.innerHTML = '<div class="empty-state"><strong>Review access restricted</strong><span>' + esc(error.message) + "</span></div>";
   }
+}
+
+async function publishApplicationPanel(event) {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const result = await api("/api/v1/government/agencies/" + encodeURIComponent(state.selectedAgency) + "/application-panel", { method: "POST" });
+    notify("Application panel posted or updated in the selected Discord channel.", "success");
+  } catch (error) { notify(error.message, "error"); }
+  finally { button.disabled = false; }
 }
 
 function renderApplicationQuestionEditor(question = {}) {
