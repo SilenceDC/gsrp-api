@@ -11,7 +11,7 @@
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);min-height:100vh}button,input{font:inherit}button{cursor:pointer}a{color:inherit;text-decoration:none}
 .shell{min-height:100vh;display:grid;grid-template-columns:230px minmax(0,1fr);transition:grid-template-columns .18s ease}.shell.sidebar-collapsed{grid-template-columns:76px minmax(0,1fr)}.sidebar{background:#0d1726;border-right:1px solid var(--line);padding:16px 14px;display:flex;flex-direction:column;gap:20px;position:sticky;top:0;height:100vh}
 .brand{display:flex;align-items:center;gap:11px;padding:0 10px}.brand-mark{width:48px;height:48px;display:grid;place-items:center;flex:none}.brand-logo{width:48px;height:48px;object-fit:contain;display:block}.sidebar-toggle{width:36px;height:36px;margin-left:auto;border:1px solid #2d445d;background:#13243a;color:#cfe2f5;border-radius:8px;display:grid;place-items:center}.sidebar-toggle:hover{background:#1b3653}.sidebar-toggle svg{width:18px;height:18px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round}.brand-name{font:800 16px Manrope,sans-serif;letter-spacing:.08em}.brand-sub{font-size:9px;color:#8da4be;letter-spacing:.17em;margin-top:3px}
-.nav-label{color:#647a95;font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;padding:0 12px;margin:0 0 8px}.nav{display:grid;gap:5px}.nav button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:transparent;color:#9eb0c5;padding:11px 12px;border-radius:9px;text-align:left;font-size:13px;font-weight:600}.nav button:hover{background:#17273a;color:#fff}.nav button.active{background:#183352;color:#eaf5ff;box-shadow:inset 3px 0 #62b1ff}.nav svg{width:17px;height:17px}
+.nav-label{color:#647a95;font-size:10px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;padding:0 12px;margin:0 0 8px}.nav{display:grid;gap:5px}.nav button{display:flex;align-items:center;gap:12px;width:100%;border:0;background:transparent;color:#9eb0c5;padding:11px 12px;border-radius:9px;text-align:left;font-size:13px;font-weight:600}.nav button:hover{background:#17273a;color:#fff}.nav button.active,.nav-home.active{background:#183352;color:#eaf5ff;box-shadow:inset 3px 0 #62b1ff}.nav svg,.nav-home svg{width:17px;height:17px}.nav-home{display:flex;align-items:center;gap:10px;margin:3px 0 8px;padding:10px 11px;border:1px solid transparent;border-radius:8px;color:#9eb0c5;font-size:11px;font-weight:700}.nav-home:hover{background:#14263a;color:#eaf5ff}
 .side-note{margin-top:auto;border-top:1px solid var(--line);padding:14px 10px;color:#8195ad;font-size:10px;line-height:1.6}
 main{min-width:0}.topbar{height:70px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 28px;background:#0d1726e8;position:sticky;top:0;z-index:5;backdrop-filter:blur(16px)}.crumb{font-size:12px;color:var(--muted)}.crumb b{color:#eaf1f8}.top-actions{display:flex;align-items:center;gap:12px}.connection{display:flex;align-items:center;gap:8px;font-size:10px;font-weight:800;letter-spacing:.08em;color:#a8b8ca}.live-dot{height:7px;width:7px;background:#7890ab;border-radius:50%}.connection.online .live-dot{background:#4ed5a3;box-shadow:0 0 0 4px #4ed5a320}.connection.error .live-dot{background:#f47777}.connection.stale .live-dot{background:var(--amber);box-shadow:0 0 0 4px #f4bd6130}
 .cad-auth{border:1px solid #37618b;background:#173351;color:#d9ecff;border-radius:7px;padding:8px 11px;font-size:10px;font-weight:800;white-space:nowrap}.cad-auth:hover{background:#21476d}.cad-access-label{font-size:9px;color:#8da0b8;font-weight:800;letter-spacing:.07em;white-space:nowrap}.cad-access-label.ready{color:#42c99a}.cad-access-label.error{color:#f4bd61}.map-place-btn:disabled{opacity:.45;cursor:not-allowed}
@@ -86,10 +86,9 @@ main{min-width:0}.topbar{height:70px;border-bottom:1px solid var(--line);display
   <button data-view="calls"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Emergency Calls</span></button>
   <a class="admin-nav-link" id="admin-dashboard-link" href="/dashboard/" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Dashboard</span></a>
  </nav></div>
- <div class="side-note">Connected to the GSRP ER:LC private server API.</div>
 </aside>
 <main>
-<header class="topbar"><div class="crumb">Georgia State Roleplay <span style="color:#536b85"> / </span><b id="crumb-current">Overview</b></div><div class="top-actions"><span class="cad-access-label" id="cad-access-label">INCIDENT SYNC OFFLINE</span><a class="cad-auth" id="cad-auth" href="/auth/discord?next=%2Fcad%2F">Sign in with Discord</a><div class="connection" id="connection"><i class="live-dot"></i><span id="connection-label">CONNECTING TO ER:LC</span></div></div></header>
+<header class="topbar"><div class="crumb">Georgia State Roleplay <span style="color:#536b85"> / </span><b id="crumb-current">Overview</b></div><div class="top-actions"><span class="cad-access-label" id="cad-access-label"></span><a class="cad-auth" id="cad-auth" href="/auth/discord?next=%2Fcad%2F">Sign in with Discord</a><div class="connection" id="connection"><i class="live-dot"></i><span id="connection-label">CONNECTING</span></div></div></header>
 <div class="content">
  <div class="page-heading"><div><div class="eyebrow">Georgia • Statewide operations</div><h1 id="page-title">Government overview</h1><p id="page-description">Live server activity and field positions.</p></div><input class="search" id="search" placeholder="Search players and calls..." autocomplete="off"></div>
  <section class="section-view active" id="view-overview">
@@ -99,13 +98,13 @@ main{min-width:0}.topbar{height:70px;border-bottom:1px solid var(--line);display
    <div class="stat"><div class="stat-label">Teams represented</div><div class="stat-value" id="stat-teams">—</div><div class="stat-foot">Based on players currently online</div></div>
   </div>
   <div class="workspace-grid">
-   <section class="panel"><div class="panel-head"><div><div class="panel-title">Statewide live map</div><div class="panel-sub">Player and emergency-call positions from ER:LC</div></div><span class="pill">OFFICIAL ER:LC MAP</span></div><div class="map-frame" id="map-preview"></div><div class="map-footer"><span>Official ER:LC map image</span><span id="last-updated">Awaiting first update</span></div></section>
-   <div class="stack"><section class="panel"><div class="panel-head"><div><div class="panel-title">Emergency calls</div><div class="panel-sub">Live calls from the ER:LC server</div></div><span class="pill" id="call-count">0</span></div><div class="list" id="overview-calls"><div class="empty">Waiting for ER:LC data.</div></div></section>
+   <section class="panel"><div class="panel-head"><div><div class="panel-title">Statewide live map</div><div class="panel-sub">Current units and open calls around the map</div></div></div><div class="map-frame" id="map-preview"></div><div class="map-footer"><span id="last-updated">Awaiting first update</span></div></section>
+   <div class="stack"><section class="panel"><div class="panel-head"><div><div class="panel-title">Emergency calls</div><div class="panel-sub">Calls currently active</div></div><span class="pill" id="call-count">0</span></div><div class="list" id="overview-calls"><div class="empty">Waiting for ER:LC data.</div></div></section>
    <section class="panel"><div class="panel-head"><div><div class="panel-title">Players on duty</div><div class="panel-sub">Non-civilian teams currently online</div></div></div><div class="list" id="overview-players"><div class="empty">Waiting for ER:LC data.</div></div></section></div>
   </div>
  </section>
- <section class="section-view" id="view-map"><section class="panel map-primary"><div class="panel-head"><div><div class="panel-title">Live operations map</div><div class="panel-sub">Live player positions and emergency-call locations</div></div><span class="pill">5355×5355 OFFICIAL MAP</span></div><div class="map-frame" id="map-full" style="height:min(78vh,900px);min-height:560px"></div><div class="map-footer"><span>Drag to move camera • Scroll or use +/- to zoom</span><span id="map-player-count">0 players plotted</span></div></section></section>
- <section class="section-view" id="view-incidents"><div class="map-workspace"><section class="panel map-primary"><div class="panel-head"><div><div class="panel-title">Incident location map</div><div class="panel-sub">Select a point on the map to set an incident’s exact location</div></div><span class="pill">5355×5355 OFFICIAL MAP</span></div><div class="map-frame" id="map-incidents" style="height:min(78vh,900px);min-height:560px"></div><div class="map-footer"><span>Drag to move camera • Scroll or use +/- to zoom</span><span id="incident-map-hint">Open incidents are shown here</span></div></section><aside class="panel incident-panel"><div class="panel-head"><div><div class="panel-title">Incidents</div><div class="panel-sub">Create and manage CAD incidents</div></div><button class="map-place-btn" id="start-incident">＋ Create incident</button></div><div class="incident-list" id="incidents-list"><div class="empty">No incidents created yet.</div></div></aside></div></section>
+ <section class="section-view" id="view-map"><section class="panel map-primary"><div class="panel-head"><div><div class="panel-title">Live map</div><div class="panel-sub">Active units and calls around the map</div></div></div><div class="map-frame" id="map-full" style="height:min(78vh,900px);min-height:560px"></div><div class="map-footer"><span>Drag to move camera • Scroll or use +/- to zoom</span><span id="map-player-count">0 players plotted</span></div></section></section>
+ <section class="section-view" id="view-incidents"><div class="map-workspace"><section class="panel map-primary"><div class="panel-head"><div><div class="panel-title">Incident location map</div><div class="panel-sub">Select a point on the map to set an incident’s exact location</div></div></div><div class="map-frame" id="map-incidents" style="height:min(78vh,900px);min-height:560px"></div><div class="map-footer"><span>Drag to move camera • Scroll or use +/- to zoom</span><span id="incident-map-hint">Open incidents are shown here</span></div></section><aside class="panel incident-panel"><div class="panel-head"><div><div class="panel-title">Incidents</div><div class="panel-sub">Create and manage CAD incidents</div></div><button class="map-place-btn" id="start-incident">＋ Create incident</button></div><div class="incident-list" id="incidents-list"><div class="empty">No incidents created yet.</div></div></aside></div></section>
  <section class="section-view" id="view-players"><section class="panel"><div class="panel-head"><div><div class="panel-title">Live player roster</div><div class="panel-sub">Players currently connected to the ER:LC server</div></div><span class="pill" id="player-count">0</span></div><div class="table-wrap"><table><thead><tr><th>Player</th><th>Callsign</th><th>Team</th><th>Postal</th><th>Location</th></tr></thead><tbody id="players-table"><tr><td colspan="5" class="empty">Waiting for ER:LC data.</td></tr></tbody></table></div></section></section>
  <section class="section-view" id="view-calls"><section class="panel"><div class="panel-head"><div><div class="panel-title">Live emergency calls</div><div class="panel-sub">Calls currently active in ER:LC</div></div><span class="pill" id="calls-count">0</span></div><div class="list" id="calls-list"><div class="empty">Waiting for ER:LC data.</div></div></section></section>
 </div>
@@ -118,7 +117,7 @@ main{min-width:0}.topbar{height:70px;border-bottom:1px solid var(--line);display
 const $=id=>document.getElementById(id);
 const state={server:null,players:[],calls:[],mapUrl:"",lastSuccess:0,loading:false,nextRefreshAt:0,retryDelayMs:0,stale:false,incidents:[],zoom:1,cameraX:0,cameraY:0,placingIncident:false,pendingIncidentPoint:null,cadAccess:false,cadMigrationDone:false};
 const renderedMapMarkerHtml=new WeakMap();
-const pageInfo={overview:["Overview","Government overview","Live server activity and field positions."],map:["Live Map","Live operations map","Live player positions and emergency-call locations."],incidents:["Incidents","Incident management","Create and manage incidents with their locations plotted on the map."],players:["Players","Live player roster","Players currently connected to the ER:LC server."],calls:["Emergency Calls","Live emergency calls","Emergency calls currently active in ER:LC."]};
+const pageInfo={overview:["Overview","Operations overview","See active units, calls, and current activity."],map:["Live Map","Live map","Active units and calls around the map."],incidents:["Incidents","Incident management","Create and manage incidents with their locations plotted on the map."],players:["Players","Live player roster","Players currently connected to the server."],calls:["Emergency Calls","Live emergency calls","Calls currently active."]};
 function esc(value){return String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));}
 async function fetchRead(url,options={},attempts=2){
  let lastError;
@@ -220,7 +219,7 @@ function mapMarkerMarkup(){
  return markers.join("");
 }
 function mapMarkup(){
- return '<div class="map-controls"><button type="button" data-map-action="out" aria-label="Zoom out">−</button><button type="button" data-map-action="reset">Reset</button><button type="button" data-map-action="in" aria-label="Zoom in">＋</button></div><div class="map-stage"><div class="map-plane"><img class="official-map-image" src="'+esc(state.mapUrl||"https://api.erlc.gg/maps/fall_blank.png")+'" alt="Official ER:LC postal map" draggable="false"><div class="map-markers"></div></div><div class="map-overlay"><span class="map-tag">ER:LC LIVE MAP</span><span class="map-tag map-player-total"></span><span class="map-tag map-camera-scale">100% ZOOM</span></div><div class="map-legend"><div class="legend-row"><i class="legend-dot" style="background:#5ca7ff"></i>Police</div><div class="legend-row"><i class="legend-dot" style="background:#f4bd61"></i>Sheriff</div><div class="legend-row"><i class="legend-dot" style="background:#f47777"></i>Fire</div><div class="legend-row"><i class="legend-dot" style="background:#42c99a"></i>EMS</div><div class="legend-row"><i class="legend-dot" style="background:#fff"></i>Emergency call</div><div class="legend-row"><i class="legend-dot" style="background:#e05252"></i>CAD incident</div></div></div>';
+ return '<div class="map-controls"><button type="button" data-map-action="out" aria-label="Zoom out">−</button><button type="button" data-map-action="reset">Reset</button><button type="button" data-map-action="in" aria-label="Zoom in">＋</button></div><div class="map-stage"><div class="map-plane"><img class="official-map-image" src="'+esc(state.mapUrl||"https://api.erlc.gg/maps/fall_blank.png")+'" alt="Live operations map" draggable="false"><div class="map-markers"></div></div><div class="map-overlay"><span class="map-tag">LIVE MAP</span><span class="map-tag map-player-total"></span><span class="map-tag map-camera-scale">100% ZOOM</span></div><div class="map-legend"><div class="legend-row"><i class="legend-dot" style="background:#5ca7ff"></i>Police</div><div class="legend-row"><i class="legend-dot" style="background:#f4bd61"></i>Sheriff</div><div class="legend-row"><i class="legend-dot" style="background:#f47777"></i>Fire</div><div class="legend-row"><i class="legend-dot" style="background:#42c99a"></i>EMS</div><div class="legend-row"><i class="legend-dot" style="background:#fff"></i>Emergency call</div><div class="legend-row"><i class="legend-dot" style="background:#e05252"></i>CAD incident</div></div></div>';
 }
 function clampCamera(){
  const maxCamera=Math.max(0,(state.zoom-1)/(2*state.zoom));
@@ -429,7 +428,7 @@ async function refresh(){
   serverRetryAfter=parseRetryAfter(response,null);
   const payload=await response.json();
   serverRetryAfter=Math.max(serverRetryAfter,parseRetryAfter(response,payload));
-  if(!response.ok||!payload.ok)throw new Error(payload.error||"ER:LC API request failed.");
+  if(!response.ok||!payload.ok)throw new Error(payload.error||"Live data request failed.");
   state.server=payload.server||{};
   state.players=Array.isArray(payload.players)?payload.players:[];
   state.calls=Array.isArray(payload.emergencyCalls)?payload.emergencyCalls:[];
@@ -441,9 +440,9 @@ async function refresh(){
   state.nextRefreshAt=Date.now()+Math.max(1,refreshAfter)*1000;
   if(state.stale){
    const age=Math.max(0,Math.floor((Date.now()-state.lastSuccess)/1000));
-   setConnection("stale","ER:LC DELAYED • "+age+"s old");
+   setConnection("stale","DATA DELAYED • "+age+"s old");
   }else{
-   setConnection("online","ER:LC CONNECTED");
+   setConnection("online","LIVE DATA");
   }
   render();
  }catch(error){
@@ -457,9 +456,9 @@ async function refresh(){
   state.stale=true;
   const age=state.lastSuccess?Math.max(0,Math.floor((Date.now()-state.lastSuccess)/1000)):0;
   if(state.lastSuccess){
-   setConnection(age<=45?"stale":"error",age<=45?"ER:LC DELAYED • "+age+"s old":"ER:LC CONNECTION ERROR");
+   setConnection(age<=45?"stale":"error",age<=45?"DATA DELAYED • "+age+"s old":"LIVE DATA UNAVAILABLE");
   }else{
-   setConnection("error","ER:LC CONNECTION ERROR");
+   setConnection("error","LIVE DATA UNAVAILABLE");
    $("map-preview").innerHTML='<div class="map-state">'+esc(error.message||"Unable to load ER:LC data.")+'</div>';
    $("map-full").innerHTML='<div class="map-state">'+esc(error.message||"Unable to load ER:LC data.")+'</div>';
    $("overview-players").innerHTML='<div class="empty">ER:LC data is unavailable.</div>';
@@ -500,7 +499,7 @@ setInterval(()=>{
  if(state.lastSuccess&&!state.stale&&Date.now()-state.lastSuccess>15000){
   state.stale=true;
   const age=Math.max(0,Math.floor((Date.now()-state.lastSuccess)/1000));
-  setConnection("stale","ER:LC DELAYED • "+age+"s old");
+  setConnection("stale","DATA DELAYED • "+age+"s old");
   $("last-updated").textContent="Showing last update from "+age+"s ago";
  }
 },1000);
