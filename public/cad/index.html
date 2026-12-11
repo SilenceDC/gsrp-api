@@ -335,8 +335,8 @@ function bindMap(target){
   const bounds=stage()?.getBoundingClientRect();
   if(!bounds?.width||!bounds?.height)return;
   const maxCamera=Math.max(0,(state.zoom-1)/(2*state.zoom));
-  state.cameraX=Math.max(-maxCamera,Math.min(maxCamera,originX+dx/(bounds.width*state.zoom)));
-  state.cameraY=Math.max(-maxCamera,Math.min(maxCamera,originY+dy/(bounds.height*state.zoom)));
+  state.cameraX=Math.max(-maxCamera,Math.min(maxCamera,originX-dx/(bounds.width*state.zoom)));
+  state.cameraY=Math.max(-maxCamera,Math.min(maxCamera,originY-dy/(bounds.height*state.zoom)));
   applyAllMapTransforms();
  },{passive:false});
  const finishPointer=(e,cancelled=false)=>{
