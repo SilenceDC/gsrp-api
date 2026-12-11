@@ -336,7 +336,8 @@ async function startApplication(interaction: Interaction, env: Env, discordId: s
   } finally { db.close(); }
   const sessionId = randomHex(12).toLowerCase();
   await env.VERIFY_SESSIONS.put(applicationSessionKey(sessionId), JSON.stringify(session), { expirationTtl: 7200 });
-  await dmUser(env, discordId, { content: `You started **${session.title}** for **${session.agencyName}**. Your answers are private. You can stop at any time by ignoring this DM.`, components: [actionRow({ type: 2, style: 1, label: "Start application", custom_id: `apply:next:${sessionId}` })] });
+  const firstQuestion = answerPrompt(sessionId, session);
+  await dmUser(env, discordId, { ...firstQuestion, content: `**${session.agencyName}** · ${session.title}\nYour answers are private.\n\n${firstQuestion.content}` });
 }
 async function saveApplicationAnswer(interaction: Interaction, env: Env, sessionId: string, answer: string | null): Promise<string> {
   const key = applicationSessionKey(sessionId);
