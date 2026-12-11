@@ -1257,7 +1257,7 @@ export async function handleGovernmentApi(
       if (publicMatch && request.method === "GET") return applicationForm(request, db, env, null, publicMatch[1]);
       publicMatch = url.pathname.match(/^\/api\/v1\/government\/documents\/([A-Za-z0-9_-]{1,80})\/(versions|comments)$/);
       if (publicMatch && request.method === "GET") return documentSubresource(request, db, env, null, publicMatch[1], publicMatch[2]);
-      return response({ ok: false, error: "Verify your Roblox account before accessing government administration." }, 403);
+      return response({ ok: false, error: "Verify your Roblox account to continue." }, 403);
     }
     return await handleAuthenticated(request, db, env, discordId, url.pathname) ??
       response({ ok: false, error: "Government API route not found." }, 404);
