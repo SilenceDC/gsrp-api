@@ -217,6 +217,7 @@ jobs:
           ];
           const commands = [
             { name: 'connect', description: 'Request GSRP personnel logging setup for this server' },
+            { name: 'apply', description: 'Apply to an open department by private Discord message' },
             {
               name: 'promotion',
               description: 'Log a department promotion to Discord',
@@ -261,5 +262,6 @@ jobs:
             });
             if (!response.ok) throw new Error('Discord command registration failed: HTTP ' + response.status + ' ' + await response.text());
           }
-          console.log('Registered personnel commands globally and account verification commands only in the GSRP server.');
+          console.log('Registered personnel and department application commands globally and account verification commands only in the GSRP server.');
           NODE
+
