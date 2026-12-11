@@ -27,7 +27,7 @@ try {
     "agencies", "agency_roles", "agency_memberships", "audit_logs",
     "government_documents", "government_document_versions",
     "government_document_comments", "government_document_approvals",
-    "agency_application_forms", "agency_applications", "agency_personnel_actions"
+    "agency_application_forms", "agency_applications", "agency_application_panels", "agency_personnel_actions"
   ];
   const missing = required.filter((name) => !tableNames.has(name));
   must(missing.length === 0, "Missing migrated tables: " + missing.join(", "));
@@ -118,3 +118,4 @@ try {
   client.close();
   await rm(databasePath, { force: true });
 }
+
