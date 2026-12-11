@@ -570,7 +570,7 @@ async function applicationForm(request: Request, db: Db, env: GovernmentEnv, dis
   const title = String(body.title ?? "Agency application").trim().slice(0, 100);
   const description = String(body.description ?? "").trim().slice(0, 1000);
   const raw = parseJsonArray(body.questions, 20);
-  if (!raw) return response({ ok: false, error: "A form must contain at most 20 questions." }, 400);
+  if (!raw || raw.length < 1) return response({ ok: false, error: "An application form needs between 1 and 20 questions." }, 400);
   const questions = raw.map((entry, index) => {
     const item = asObject(entry);
     return {
@@ -1324,3 +1324,4 @@ export async function authorizeDocumentCollaboration(
     return { allowed: false, status: 503, error: "Could not verify document permissions. Please retry." };
   } finally { db.close(); }
 }
+

@@ -634,7 +634,7 @@ async function loadApplications() {
     formHtml += '<form id="application-config" class="compact-form"><strong>Configure this application form</strong>' +
       '<input class="field" name="title" value="' + esc(form?.title || "Agency application") + '" required>' +
       '<textarea class="field" name="description" rows="2" placeholder="Instructions for applicants">' + esc(form?.description || "") + '</textarea>' +
-      '<textarea class="field" name="questions" rows="5" placeholder="One question per line (up to 20; all optional)">' + esc(questions.map((q) => q.label).join("\n")) + '</textarea>' +
+      '<div class="application-question-builder"><div class="panel-heading"><div><strong>Questions <span id="application-question-count">' + (questions.length || 1) + '/20</span></strong><p>Applicants answer these in order by private Discord message or on the website.</p></div><button class="button button-small" type="button" id="add-application-question">Add question</button></div><div id="application-question-list">' + (questions.length ? questions : [{ type: "short_text", required: false }]).map(renderApplicationQuestionEditor).join("") + '</div></div>' +
       '<label class="toggle"><input type="checkbox" name="isOpen"' + (Number(form?.is_open) === 1 ? " checked" : "") + '> Accept applications</label>' +
       '<button class="button button-secondary">Save form</button></form>';
   }
@@ -653,7 +653,10 @@ async function loadApplications() {
 
   loadMyApplications();
   const configForm = $("application-config");
-  if (configForm) configForm.addEventListener("submit", saveApplicationForm);
+  if (configForm) {
+    configForm.addEventListener("submit", saveApplicationForm);
+    bindApplicationQuestionEditor(configForm);
+  }
   const submitForm = $("submit-application-form");
   if (submitForm) submitForm.addEventListener("submit", submitApplication);
 
@@ -682,6 +685,38 @@ async function loadApplications() {
   } catch (error) {
     listEl.innerHTML = '<div class="empty-state"><strong>Review access restricted</strong><span>' + esc(error.message) + "</span></div>";
   }
+}
+
+function renderApplicationQuestionEditor(question = {}) {
+  const type = ["short_text", "long_text", "yes_no", "choice"].includes(question.type) ? question.type : "short_text";
+  const options = Array.isArray(question.options) ? question.options : [];
+  return '<fieldset class="application-question-config" data-question><div class="inline-actions"><strong>Question</strong><button class="button button-small" type="button" data-remove-question>Remove</button></div>' +
+    '<input class="field" data-question-label maxlength="200" placeholder="Question text" value="' + esc(question.label || "") + '" required>' +
+    '<select class="field" data-question-type><option value="short_text"' + (type === "short_text" ? " selected" : "") + '>Short text</option><option value="long_text"' + (type === "long_text" ? " selected" : "") + '>Long text</option><option value="yes_no"' + (type === "yes_no" ? " selected" : "") + '>Yes / no</option><option value="choice"' + (type === "choice" ? " selected" : "") + '>Multiple choice</option></select>' +
+    '<textarea class="field" data-question-options rows="2" placeholder="One answer choice per line"' + (type === "choice" ? "" : " hidden") + '>' + esc(options.join("\n")) + '</textarea>' +
+    '<label class="toggle"><input type="checkbox" data-question-required' + (question.required ? " checked" : "") + '> Required</label></fieldset>';
+}
+
+function bindApplicationQuestionEditor(form) {
+  const list = form.querySelector("#application-question-list");
+  const count = form.querySelector("#application-question-count");
+  const refresh = () => {
+    const cards = [...list.querySelectorAll("[data-question]")];
+    count.textContent = cards.length + "/20";
+    form.querySelector("#add-application-question").disabled = cards.length >= 20;
+    cards.forEach((card) => { card.querySelector("[data-question-options]").hidden = card.querySelector("[data-question-type]").value !== "choice"; });
+  };
+  form.querySelector("#add-application-question").addEventListener("click", () => {
+    if (list.querySelectorAll("[data-question]").length >= 20) return;
+    list.insertAdjacentHTML("beforeend", renderApplicationQuestionEditor({ type: "short_text", required: false }));
+    refresh();
+  });
+  list.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-remove-question]");
+    if (button && list.querySelectorAll("[data-question]").length > 1) { button.closest("[data-question]").remove(); refresh(); }
+  });
+  list.addEventListener("change", refresh);
+  refresh();
 }
 
 async function loadMyApplications() {
@@ -734,9 +769,14 @@ async function submitApplication(event) {
 async function saveApplicationForm(event) {
   event.preventDefault();
   const data = new FormData(event.currentTarget);
-  const questions = String(data.get("questions") || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean).map((label, index) => ({
-    id: "question_" + (index + 1), label, type: "long_text", required: false
-  }));
+  const questions = [...event.currentTarget.querySelectorAll("[data-question]")].map((card, index) => ({
+    id: "question_" + (index + 1),
+    label: card.querySelector("[data-question-label]").value.trim(),
+    type: card.querySelector("[data-question-type]").value,
+    required: card.querySelector("[data-question-required]").checked,
+    options: card.querySelector("[data-question-options]").value.split(/\r?\n/).map((value) => value.trim()).filter(Boolean)
+  })).filter((question) => question.label);
+  if (!questions.length) { notify("Add at least one question before saving this application.", "error"); return; }
   if (questions.length > 20) { notify("Applications can have up to 20 questions.", "error"); return; }
   try {
     await api("/api/v1/government/agencies/" + encodeURIComponent(state.selectedAgency) + "/application-form", {
@@ -1263,3 +1303,4 @@ $("modal").addEventListener("click", (event) => {
   if (event.target === $("modal")) closeModal();
 });
 boot().catch((error) => notify(error.message, "error"));
+

@@ -155,13 +155,17 @@ jobs:
           node --input-type=module <<'NODE'
           const response = await fetch("https://gsrp-api.gsrp.workers.dev/api/v1/erlc/live", { cache: "no-store" });
           const payload = await response.json();
-          if (!response.ok || !payload.ok) {
-            throw new Error("GSRP live ER:LC feed failed: " + (payload.error || ("HTTP " + response.status)));
+          if (response.status === 503 && /temporarily unavailable|cooldown/i.test(String(payload.error || ""))) {
+            console.warn("ER:LC is in its upstream cooldown; continuing deployment without the live-data check.");
+          } else {
+            if (!response.ok || !payload.ok) {
+              throw new Error("GSRP live ER:LC feed failed: " + (payload.error || ("HTTP " + response.status)));
+            }
+            if (!Array.isArray(payload.players) || !Array.isArray(payload.emergencyCalls)) {
+              throw new Error("GSRP live ER:LC feed returned an invalid player/call payload.");
+            }
+            console.log("Connected to " + payload.server.Name + ": " + payload.players.length + " players, " + payload.emergencyCalls.length + " emergency calls.");
           }
-          if (!Array.isArray(payload.players) || !Array.isArray(payload.emergencyCalls)) {
-            throw new Error("GSRP live ER:LC feed returned an invalid player/call payload.");
-          }
-          console.log("Connected to " + payload.server.Name + ": " + payload.players.length + " players, " + payload.emergencyCalls.length + " emergency calls.");
           NODE
       - name: Install Turso secrets on Discord Bot Worker
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.TURSO_DATABASE_URL != '' && env.TURSO_AUTH_TOKEN != '' }}
@@ -217,6 +221,7 @@ jobs:
           ];
           const commands = [
             { name: 'connect', description: 'Request GSRP personnel logging setup for this server' },
+            { name: 'apply', description: 'Apply to an open department by private Discord message' },
             {
               name: 'promotion',
               description: 'Log a department promotion to Discord',
@@ -261,5 +266,6 @@ jobs:
             });
             if (!response.ok) throw new Error('Discord command registration failed: HTTP ' + response.status + ' ' + await response.text());
           }
-          console.log('Registered personnel commands globally and account verification commands only in the GSRP server.');
+          console.log('Registered personnel and department application commands globally and account verification commands only in the GSRP server.');
           NODE
+
