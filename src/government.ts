@@ -295,8 +295,9 @@ async function agencyDiscordConfig(request:Request,db:Db,env:GovernmentEnv,disco
  if(request.method==="GET"){
   const servers=await db.execute("SELECT guild_id,guild_name FROM discord_guild_setups WHERE setup_status='active' ORDER BY guild_name");
   const savedChannels=await db.execute({sql:"SELECT guild_id,event_type,channel_id FROM agency_discord_channels WHERE agency_id=?",args:[agencyId]});
+  const savedPanel=await db.execute({sql:"SELECT guild_id,channel_id FROM agency_application_panels WHERE agency_id=?",args:[agencyId]});
   const savedRoles=await db.execute({sql:"SELECT guild_id,role_id,permission FROM agency_discord_role_permissions WHERE agency_id=?",args:[agencyId]});
-  const configured=String(savedChannels.rows[0]?.guild_id??savedRoles.rows[0]?.guild_id??"");
+  const configured=String(savedChannels.rows[0]?.guild_id??savedPanel.rows[0]?.guild_id??savedRoles.rows[0]?.guild_id??"");
   const requested=new URL(request.url).searchParams.get("guildId")??"", known=new Set(servers.rows.map(row=>String(row.guild_id)));
   const guildId=known.has(requested)?requested:known.has(configured)?configured:String(servers.rows[0]?.guild_id??"");
   const channelMap:Record<string,string>={};
@@ -308,7 +309,8 @@ async function agencyDiscordConfig(request:Request,db:Db,env:GovernmentEnv,disco
   else if(guildId)optionsError="Discord bot is not configured.";
   const savedRanks=await db.execute({sql:"SELECT guild_id,role_id,agency_role_id FROM agency_discord_rank_roles WHERE agency_id=?",args:[agencyId]});
   const rankMappings=savedRanks.rows.filter(row=>String(row.guild_id)===guildId).map(row=>({roleId:String(row.role_id),agencyRoleId:String(row.agency_role_id)}));
-  return response({ok:true,guilds:servers.rows.map(row=>({id:String(row.guild_id),name:String(row.guild_name||row.guild_id)})),guildId,channels:options.channels,roles:options.roles,optionsError,channelMap,rolePermissions:[...roleMap.entries()].map(([roleId,permissions])=>({roleId,permissions})),rankMappings});
+  const applicationPanelChannelId=String(savedPanel.rows.find(row=>String(row.guild_id)===guildId)?.channel_id??"");
+  return response({ok:true,guilds:servers.rows.map(row=>({id:String(row.guild_id),name:String(row.guild_name||row.guild_id)})),guildId,channels:options.channels,roles:options.roles,optionsError,channelMap,applicationPanelChannelId,rolePermissions:[...roleMap.entries()].map(([roleId,permissions])=>({roleId,permissions})),rankMappings});
  }
  if(request.method!=="PUT")return response({ok:false,error:"Method not allowed."},405);
  const body=await readJson(request);if(!body)return response({ok:false,error:"Invalid Discord settings."},400);
@@ -321,6 +323,8 @@ async function agencyDiscordConfig(request:Request,db:Db,env:GovernmentEnv,disco
  try{options=await discordOptions(env,guildId);}catch(error){return response({ok:false,error:error instanceof Error?error.message:"Could not load Discord roles and channels."},502);}
  const allowedChannels=new Set(options.channels.map(channel=>channel.id)),channelMap=asObject(body.channels),channels:Array<{eventType:string;channelId:string}>=[];
  for(const eventType of agencyDiscordEvents){const channelId=String(channelMap[eventType]??"").trim();if(channelId&&!allowedChannels.has(channelId))return response({ok:false,error:"Choose a valid text channel from the confirmed Discord server."},400);if(channelId)channels.push({eventType,channelId});}
+ const panelChannelId=String(body.applicationPanelChannelId??"").trim();
+ if(panelChannelId&&!allowedChannels.has(panelChannelId))return response({ok:false,error:"Choose a valid application panel channel from the confirmed Discord server."},400);
  const allowedRoles=new Set(options.roles.map(role=>role.id)),roleAssignments=parseJsonArray(body.rolePermissions,500),rankMappings=parseJsonArray(body.rankMappings,200);
  if(!rankMappings)return response({ok:false,error:"Invalid Discord rank mapping."},400);
  if(!roleAssignments)return response({ok:false,error:"Invalid Discord role permissions."},400);
@@ -334,11 +338,36 @@ async function agencyDiscordConfig(request:Request,db:Db,env:GovernmentEnv,disco
   {sql:"DELETE FROM agency_discord_rank_roles WHERE agency_id=? AND guild_id=?",args:[agencyId,guildId]}
  ];
  for(const item of channels)statements.push({sql:"INSERT INTO agency_discord_channels (agency_id,guild_id,event_type,channel_id,updated_by_discord_id,updated_at) VALUES (?,?,?,?,?,?)",args:[agencyId,guildId,item.eventType,item.channelId,discordId,timestamp]});
+ if(panelChannelId)statements.push({sql:"INSERT INTO agency_application_panels (agency_id,guild_id,channel_id,message_id,updated_by_discord_id,updated_at) VALUES (?,?,?,NULL,?,?) ON CONFLICT(agency_id) DO UPDATE SET guild_id=excluded.guild_id,channel_id=excluded.channel_id,message_id=CASE WHEN agency_application_panels.guild_id=excluded.guild_id AND agency_application_panels.channel_id=excluded.channel_id THEN agency_application_panels.message_id ELSE NULL END,updated_by_discord_id=excluded.updated_by_discord_id,updated_at=excluded.updated_at",args:[agencyId,guildId,panelChannelId,discordId,timestamp]});
+ else statements.push({sql:"DELETE FROM agency_application_panels WHERE agency_id=?",args:[agencyId]});
  for(const item of assignments)statements.push({sql:"INSERT OR IGNORE INTO agency_discord_role_permissions (agency_id,guild_id,role_id,permission) VALUES (?,?,?,?)",args:[agencyId,guildId,item.roleId,item.permission]});
  for(const item of rankAssignments)statements.push({sql:"INSERT INTO agency_discord_rank_roles (agency_id,guild_id,role_id,agency_role_id) VALUES (?,?,?,?)",args:[agencyId,guildId,item.roleId,item.agencyRoleId]});
  await db.batch(statements);
- await audit(db,discordId,"agency.discord_settings.updated","agency",agencyId,{guildId,channels:channels.length,rolePermissions:assignments.length});
+ await audit(db,discordId,"agency.discord_settings.updated","agency",agencyId,{guildId,channels:channels.length,applicationPanel:Boolean(panelChannelId),rolePermissions:assignments.length});
  return response({ok:true,guildId,channelCount:channels.length,rolePermissionCount:assignments.length,rankMappingCount:rankAssignments.length});
+}
+
+async function publishApplicationPanel(db:Db,env:GovernmentEnv,discordId:string,agencyId:string):Promise<Response>{
+ if(!(await ensureAgencyAccess(db,env,discordId,agencyId,"applications.manage")))return response({ok:false,error:"You do not have permission to publish this department's application panel."},403);
+ if(!env.DISCORD_BOT_TOKEN)return response({ok:false,error:"Discord bot is not configured."},503);
+ const form=await db.execute({sql:"SELECT a.name,a.agency_status,f.id AS form_id,f.title,f.description,f.is_open FROM agencies a JOIN agency_application_forms f ON f.agency_id=a.id WHERE a.id=? LIMIT 1",args:[agencyId]});
+ if(!form.rows.length||String(form.rows[0].agency_status)!=="active"||Number(form.rows[0].is_open)!==1)return response({ok:false,error:"Save and open the department application before publishing its panel."},409);
+ const panel=await db.execute({sql:"SELECT guild_id,channel_id,message_id FROM agency_application_panels WHERE agency_id=?",args:[agencyId]});
+ if(!panel.rows.length)return response({ok:false,error:"Choose an application panel channel in the department's Discord settings first."},409);
+ const route=await db.execute({sql:"SELECT channel_id FROM agency_discord_channels WHERE agency_id=? AND guild_id=? AND event_type='application' LIMIT 1",args:[agencyId,String(panel.rows[0].guild_id)]});
+ if(!route.rows.length)return response({ok:false,error:"Choose an application review channel for this Discord server first."},409);
+ const panelRow=panel.rows[0],guildId=String(panelRow.guild_id),channelId=String(panelRow.channel_id),messageId=String(panelRow.message_id??"");
+ const name=String(form.rows[0].name),title=String(form.rows[0].title),description=String(form.rows[0].description??"");
+ const payload={embeds:[{title:`${name} · ${title}`.slice(0,256),description:(description||"Apply to join this department.").slice(0,4000),color:0x1d8a78,footer:{text:"GSRP Department Applications"}}],components:[{type:1,components:[{type:2,style:1,label:"Start application",custom_id:`apply:agency:${agencyId}`}]}],allowed_mentions:{parse:[]}};
+ const url=messageId?`https://discord.com/api/v10/channels/${channelId}/messages/${messageId}`:`https://discord.com/api/v10/channels/${channelId}/messages`;
+ let posted=await fetch(url,{method:messageId?"PATCH":"POST",headers:{authorization:"Bot "+env.DISCORD_BOT_TOKEN,"content-type":"application/json"},body:JSON.stringify(payload)});
+ if(!posted.ok&&messageId&&posted.status===404)posted=await fetch(`https://discord.com/api/v10/channels/${channelId}/messages`,{method:"POST",headers:{authorization:"Bot "+env.DISCORD_BOT_TOKEN,"content-type":"application/json"},body:JSON.stringify(payload)});
+ if(!posted.ok)return response({ok:false,error:`Discord could not publish the panel (HTTP ${posted.status}). Check the bot can view and send messages in the selected channel.`},502);
+ const message=await posted.json() as {id?:string};
+ const publishedMessageId=String(message.id??messageId);
+ await db.execute({sql:"UPDATE agency_application_panels SET message_id=?,updated_by_discord_id=?,updated_at=? WHERE agency_id=?",args:[publishedMessageId,discordId,now(),agencyId]});
+ await audit(db,discordId,"agency.application_panel.published","agency",agencyId,{guildId,channelId,messageId:publishedMessageId});
+ return response({ok:true,channelId,messageId:publishedMessageId,messageUrl:`https://discord.com/channels/${guildId}/${channelId}/${publishedMessageId}`,message:"Application panel posted or updated."});
 }
 
 async function discordOptions(env:GovernmentEnv,guildId:string):Promise<{roles:Array<{id:string;name:string;position:number}>;channels:Array<{id:string;name:string}>}>{
@@ -1154,6 +1183,8 @@ async function handleAuthenticated(
   if (match) return agencyMembers(request, db, env, discordId, match[1]);
   match = pathname.match(/^\/api\/v1\/government\/agencies\/([A-Za-z0-9_-]{1,80})\/application-form$/);
   if (match) return applicationForm(request, db, env, discordId, match[1]);
+  match = pathname.match(/^\/api\/v1\/government\/agencies\/([A-Za-z0-9_-]{1,80})\/application-panel$/);
+  if (match && request.method === "POST") return publishApplicationPanel(db, env, discordId, match[1]);
   match = pathname.match(/^\/api\/v1\/government\/agencies\/([A-Za-z0-9_-]{1,80})\/applications$/);
   if (match && request.method === "POST") return submitApplication(request, db, env, discordId, match[1]);
   match = pathname.match(/^\/api\/v1\/government\/personnel\/records\/([A-Za-z0-9_-]{1,80})\/appeal$/);
