@@ -31,6 +31,7 @@ type Interaction = {
     name?: string;
     options?: Array<{ name?: string; value?: string | number; type?: number }>;
     custom_id?: string;
+    values?: string[];
     components?: Array<{ components?: Array<{ custom_id?: string; value?: string }> }>;
   };
 };
@@ -297,9 +298,180 @@ async function handlePersonnelInteraction(interaction: Interaction, env: Env, ct
   return json({ type: 5, data: { flags: 64 } });
 }
 
+type ApplicationQuestion = { id: string; label: string; type?: string; required?: boolean; options?: string[] };
+type ApplicationSession = { formId: string; agencyId: string; agencyName: string; title: string; guildId: string; applicantId: string; questions: ApplicationQuestion[]; index: number; answers: Record<string, string>; createdAt: number };
+function applicationSessionKey(id: string) { return `apply:${id}`; }
+function actionRow(component: unknown) { return { type: 1, components: [component] }; }
+function answerPrompt(sessionId: string, session: ApplicationSession) {
+  const question = session.questions[session.index];
+  const count = session.questions.length;
+  const choices = question.type === "yes_no" ? ["Yes", "No"] : question.options;
+  if ((question.type === "choice" || question.type === "yes_no") && choices?.length) {
+    return { content: `**${session.title} · Question ${session.index + 1}/${count}**\n${question.label}${question.required ? " · Required" : " · Optional"}`, components: [actionRow({ type: 3, custom_id: `apply:choice:${sessionId}`, placeholder: "Choose an answer", min_values: 1, max_values: 1, options: choices.slice(0, 25).map((label, index) => ({ label: label.slice(0, 100), value: String(index) })) }), ...(!question.required ? [actionRow({ type: 2, style: 2, label: "Skip", custom_id: `apply:skip:${sessionId}` })] : [])] };
+  }
+  return { content: `**${session.title} · Question ${session.index + 1}/${count}**\n${question.label}${question.required ? " · Required" : " · Optional"}`, components: [actionRow({ type: 2, style: 1, label: "Write answer", custom_id: `apply:answer:${sessionId}` }), ...(!question.required ? [actionRow({ type: 2, style: 2, label: "Skip", custom_id: `apply:skip:${sessionId}` })] : [])] };
+}
+async function dmUser(env: Env, userId: string, message: Record<string, unknown>): Promise<void> {
+  if (!env.DISCORD_BOT_TOKEN) throw new Error("Discord messaging is not configured.");
+  const dm = await fetch("https://discord.com/api/v10/users/@me/channels", { method: "POST", headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ recipient_id: userId }) });
+  if (!dm.ok) throw new Error("I could not start a DM. Please allow direct messages from server members and try /apply again.");
+  const channel = await dm.json() as { id: string };
+  const sent = await fetch(`https://discord.com/api/v10/channels/${channel.id}/messages`, { method: "POST", headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ ...message, allowed_mentions: { parse: [] } }) });
+  if (!sent.ok) throw new Error("Discord could not send the application DM. Check that the bot can send direct messages.");
+}
+async function startApplication(interaction: Interaction, env: Env, discordId: string, formId: string): Promise<void> {
+  if (!interaction.guild_id || !env.TURSO_DATABASE_URL || !env.TURSO_AUTH_TOKEN) throw new Error("Applications are unavailable right now.");
+  const db = createClient({ url: env.TURSO_DATABASE_URL, authToken: env.TURSO_AUTH_TOKEN });
+  let session: ApplicationSession;
+  try {
+    const result = await db.execute({ sql: `SELECT f.id AS form_id,f.agency_id,f.title,f.questions_json,a.name AS agency_name,f.is_open
+      FROM agency_application_forms f JOIN agencies a ON a.id=f.agency_id
+      JOIN agency_discord_channels c ON c.agency_id=a.id AND c.guild_id=? AND c.event_type='application'
+      WHERE f.id=? AND f.is_open=1 AND a.agency_status='active' LIMIT 1`, args: [interaction.guild_id, formId] });
+    if (!result.rows.length) throw new Error("That department is not accepting applications in this server.");
+    const row = result.rows[0];
+    const questions = JSON.parse(String(row.questions_json)) as ApplicationQuestion[];
+    if (!questions.length || questions.length > 20) throw new Error("This application form has no valid questions yet.");
+    session = { formId: String(row.form_id), agencyId: String(row.agency_id), agencyName: String(row.agency_name), title: String(row.title), guildId: interaction.guild_id, applicantId: discordId, questions, index: 0, answers: {}, createdAt: Date.now() };
+  } finally { db.close(); }
+  const sessionId = randomHex(12).toLowerCase();
+  await env.VERIFY_SESSIONS.put(applicationSessionKey(sessionId), JSON.stringify(session), { expirationTtl: 7200 });
+  await dmUser(env, discordId, { content: `You started **${session.title}** for **${session.agencyName}**. Your answers are private. You can stop at any time by ignoring this DM.`, components: [actionRow({ type: 2, style: 1, label: "Start application", custom_id: `apply:next:${sessionId}` })] });
+}
+async function saveApplicationAnswer(interaction: Interaction, env: Env, sessionId: string, answer: string | null): Promise<string> {
+  const key = applicationSessionKey(sessionId);
+  const raw = await env.VERIFY_SESSIONS.get(key);
+  if (!raw) throw new Error("This application session expired. Run /apply again to restart.");
+  const session = JSON.parse(raw) as ApplicationSession;
+  const question = session.questions[session.index];
+  const answerText = (answer ?? "").trim();
+  if (question.required && !answerText) throw new Error("This question needs an answer. Use Write answer to continue.");
+  if (answerText.length > 1800) throw new Error("Please keep each answer under 1,800 characters.");
+  session.answers[question.id] = answerText;
+  session.index++;
+  if (session.index < session.questions.length) {
+    await env.VERIFY_SESSIONS.put(key, JSON.stringify(session), { expirationTtl: 7200 });
+    await dmUser(env, session.applicantId, answerPrompt(sessionId, session));
+    return `Saved. Check your DMs for question ${session.index + 1}.`;
+  }
+  if (!env.TURSO_DATABASE_URL || !env.TURSO_AUTH_TOKEN) throw new Error("The application database is unavailable right now.");
+  const db = createClient({ url: env.TURSO_DATABASE_URL, authToken: env.TURSO_AUTH_TOKEN });
+  let applicationId = randomHex(12).toLowerCase();
+  let channelId = "";
+  let robloxName = "";
+  try {
+    const existing = await db.execute({ sql: "SELECT id FROM agency_applications WHERE agency_id=? AND applicant_discord_id=? AND application_status IN ('submitted','under_review') LIMIT 1", args: [session.agencyId, session.applicantId] });
+    if (existing.rows.length) throw new Error("You already have an application awaiting review for this department.");
+    const channel = await db.execute({ sql: "SELECT channel_id FROM agency_discord_channels WHERE agency_id=? AND guild_id=? AND event_type='application' LIMIT 1", args: [session.agencyId, session.guildId] });
+    if (!channel.rows.length) throw new Error("The department has not set an application review channel yet.");
+    channelId = String(channel.rows[0].channel_id);
+    const account = await db.execute({ sql: "SELECT roblox_username FROM verified_accounts WHERE discord_id=?", args: [session.applicantId] });
+    robloxName = String(account.rows[0]?.roblox_username ?? "Not linked");
+    const now = new Date().toISOString();
+    await db.execute({ sql: "INSERT INTO agency_applications (id,agency_id,applicant_discord_id,applicant_roblox_username,answers_json,application_status,submitted_at,updated_at) VALUES (?,?,?,?,?,'submitted',?,?)", args: [applicationId, session.agencyId, session.applicantId, robloxName, JSON.stringify(session.answers), now, now] });
+  } finally { db.close(); }
+  const fields: Array<{ name: string; value: string; inline?: boolean }> = [
+    { name: "Applicant", value: `<@${session.applicantId}>`, inline: true },
+    { name: "Roblox account", value: robloxName, inline: true },
+    { name: "Application ID", value: applicationId, inline: false }
+  ];
+  session.questions.forEach((item) => {
+    const answer = session.answers[item.id] || "No response";
+    const pieces = answer.match(/[\s\S]{1,1000}/g) ?? ["No response"];
+    pieces.forEach((piece, index) => fields.push({ name: `${item.label.slice(0, 230)}${pieces.length > 1 ? ` · ${index + 1}/${pieces.length}` : ""}`.slice(0, 256), value: piece }));
+  });
+  const embeds: Array<{ title: string; color: number; fields: typeof fields; timestamp: string; footer: { text: string } }> = [];
+  let group: typeof fields = [];
+  let total = 0;
+  for (const field of fields) {
+    const size = field.name.length + field.value.length;
+    if (group.length && (group.length >= 25 || total + size > 5200)) { embeds.push({ title: `${session.title} · ${session.agencyName}${embeds.length ? " · Continued" : ""}`.slice(0, 256), color: 0x4d9de0, fields: group, timestamp: new Date().toISOString(), footer: { text: "Application pending review" } }); group = []; total = 0; }
+    group.push(field); total += size;
+  }
+  if (group.length) embeds.push({ title: `${session.title} · ${session.agencyName}${embeds.length ? " · Continued" : ""}`.slice(0, 256), color: 0x4d9de0, fields: group, timestamp: new Date().toISOString(), footer: { text: "Application pending review" } });
+  for (const embed of embeds) {
+    const posted = await fetch(`https://discord.com/api/v10/channels/${channelId}/messages`, { method: "POST", headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ embeds: [embed], allowed_mentions: { users: [session.applicantId] } }) });
+    if (!posted.ok) throw new Error("Your answers were saved, but Discord could not post them to the review channel. Ask an agency administrator to check the bot's channel permissions.");
+  }
+  await env.VERIFY_SESSIONS.delete(key);
+  await dmUser(env, session.applicantId, { content: `Your **${session.title}** for **${session.agencyName}** was submitted for review. The department will contact you after reviewing it.` });
+  return `Application submitted for **${session.agencyName}** and sent to its review channel.`;
+}
+async function handleApplicationInteraction(interaction: Interaction, env: Env, ctx: WorkerExecutionContext, discordId: string): Promise<Response> {
+  if (interaction.type === 2 && interaction.data?.name === "apply") {
+    if (!interaction.guild_id || !env.TURSO_DATABASE_URL || !env.TURSO_AUTH_TOKEN) return json(response("Run /apply from the Discord server where the department application is configured."));
+    ctx.waitUntil((async () => {
+      const db = createClient({ url: env.TURSO_DATABASE_URL!, authToken: env.TURSO_AUTH_TOKEN! });
+      try {
+        const forms = await db.execute({ sql: `SELECT f.id,f.title,a.name AS agency_name FROM agency_application_forms f JOIN agencies a ON a.id=f.agency_id JOIN agency_discord_channels c ON c.agency_id=a.id AND c.guild_id=? AND c.event_type='application' WHERE f.is_open=1 AND a.agency_status='active' ORDER BY a.name LIMIT 25`, args: [interaction.guild_id!] });
+        if (!forms.rows.length) { await editOriginal(interaction, "No departments in this server are accepting applications right now."); return; }
+        const options = forms.rows.map((row, i) => ({ label: `${String(row.agency_name)} · ${String(row.title)}`.slice(0, 100), value: String(row.id), description: `Application ${i + 1}`.slice(0, 100) }));
+        await fetch(`https://discord.com/api/v10/webhooks/${interaction.application_id}/${interaction.token}/messages/@original`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: "Choose a department. The bot will send the form to you in a private DM.", components: [actionRow({ type: 3, custom_id: "apply:form", placeholder: "Choose an application", min_values: 1, max_values: 1, options })], flags: 64 }) });
+      } catch (error) { await editOriginal(interaction, error instanceof Error ? error.message : "Could not load applications."); }
+      finally { db.close(); }
+    })());
+    return json({ type: 5, data: { flags: 64 } });
+  }
+  const customId = interaction.data?.custom_id ?? "";
+  if (interaction.type === 3 && customId === "apply:form") {
+    const formId = interaction.data?.values?.[0];
+    if (!formId) return json(response("Choose a department to continue."));
+    ctx.waitUntil((async () => { try { await startApplication(interaction, env, discordId, formId); await editOriginal(interaction, "I sent you a DM to start the application."); } catch (error) { await editOriginal(interaction, error instanceof Error ? error.message : "Could not start the application."); } })());
+    return json({ type: 6 });
+  }
+  const match = customId.match(/^apply:(next|answer|choice|skip):([a-f0-9]{24})$/);
+  if (!match) return json(response("Unknown application action."));
+  const [, action, sessionId] = match;
+  if (interaction.type === 3 && action === "next") {
+    const raw = await env.VERIFY_SESSIONS.get(applicationSessionKey(sessionId));
+    if (!raw) return json(response("This application session expired. Run /apply again to restart."));
+    const session = JSON.parse(raw) as ApplicationSession;
+    if (session.applicantId !== discordId || session.index !== 0) return json(response("This application session is no longer available."));
+    ctx.waitUntil(dmUser(env, discordId, answerPrompt(sessionId, session)).catch(async e => { await editOriginal(interaction, e instanceof Error ? e.message : "Could not send the question."); }));
+    return json({ type: 6 });
+  }
+  if (interaction.type === 3 && action === "answer") {
+    const raw = await env.VERIFY_SESSIONS.get(applicationSessionKey(sessionId));
+    if (!raw) return json(response("This application session expired. Run /apply again to restart."));
+    const session = JSON.parse(raw) as ApplicationSession;
+    if (session.applicantId !== discordId) return json(response("This application belongs to another Discord account."));
+    const question = session.questions[session.index];
+    if (!question) return json(response("This application is already complete."));
+    return json({ type: 9, data: { custom_id: `apply:text:${sessionId}`, title: `Question ${session.index + 1}/${session.questions.length}`.slice(0, 45), components: [actionRow({ type: 4, custom_id: "answer", style: question.type === "long_text" ? 2 : 1, label: question.label.slice(0, 45), placeholder: "Type your answer", required: question.required !== false, max_length: 1800 })] } });
+  }
+  if (interaction.type === 5 && customId.startsWith("apply:text:")) {
+    const textSessionId = customId.slice("apply:text:".length);
+    const raw = await env.VERIFY_SESSIONS.get(applicationSessionKey(textSessionId));
+    if (!raw) return json(response("This application session expired. Run /apply again to restart."));
+    if ((JSON.parse(raw) as ApplicationSession).applicantId !== discordId) return json(response("This application belongs to another Discord account."));
+    const value = interaction.data?.components?.[0]?.components?.[0]?.value ?? "";
+    ctx.waitUntil((async () => { try { const result = await saveApplicationAnswer(interaction, env, textSessionId, value); await editOriginal(interaction, result); } catch (error) { await editOriginal(interaction, error instanceof Error ? error.message : "Could not save your answer."); } })());
+    return json({ type: 5, data: { flags: 64 } });
+  }
+  if (interaction.type === 3 && action === "choice") {
+    const raw = await env.VERIFY_SESSIONS.get(applicationSessionKey(sessionId));
+    if (!raw) return json(response("This application session expired. Run /apply again to restart."));
+    const session = JSON.parse(raw) as ApplicationSession;
+    if (session.applicantId !== discordId) return json(response("This application belongs to another Discord account."));
+    const question = session.questions[session.index];
+    const answerIndex = Number(interaction.data?.values?.[0]);
+    const choices = question?.type === "yes_no" ? ["Yes", "No"] : question?.options;
+    const answer = choices?.[answerIndex];
+    ctx.waitUntil((async () => { try { await saveApplicationAnswer(interaction, env, sessionId, answer ?? null); } catch (error) { await dmUser(env, discordId, { content: error instanceof Error ? error.message : "Could not save your answer." }); } })());
+    return json({ type: 6 });
+  }
+  if (interaction.type === 3 && action === "skip") {
+    ctx.waitUntil((async () => { try { await saveApplicationAnswer(interaction, env, sessionId, ""); } catch (error) { await dmUser(env, discordId, { content: error instanceof Error ? error.message : "Could not skip this question." }); } })());
+    return json({ type: 6 });
+  }
+  return json(response("Unknown application action."));
+}
+
 async function handleInteraction(interaction: Interaction, env: Env, ctx: WorkerExecutionContext): Promise<Response> {
   const discordId = interaction.member?.user?.id ?? interaction.user?.id;
   if (!discordId) return json(response("Could not identify your Discord account."));
+  if (interaction.type === 2 && interaction.data?.name === "apply") return handleApplicationInteraction(interaction, env, ctx, discordId);
+  if (interaction.data?.custom_id?.startsWith("apply:")) return handleApplicationInteraction(interaction, env, ctx, discordId);
   if (interaction.type === 2 && ["connect", "promotion", "infraction"].includes(String(interaction.data?.name))) return handlePersonnelInteraction(interaction, env, ctx, discordId);
   if (interaction.guild_id !== env.DISCORD_GUILD_ID) return json(response("Verification is only available in the GSRP test server."));
   if (interaction.type === 2 && interaction.data?.name === "ping") {
@@ -422,3 +594,4 @@ export default {
     return handleInteraction(interaction, env, ctx);
   }
 };
+
