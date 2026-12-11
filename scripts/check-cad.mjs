@@ -17,7 +17,6 @@ const required = [
   'data-view="calls"',
   '/api/v1/erlc/live',
   '/api/v1/map-image',
-  'OFFICIAL ER:LC MAP',
   'nextRefreshAt:0',
   'function parseRetryAfter(response,payload)',
   'if(!document.hidden&&Date.now()>=state.nextRefreshAt)refresh();',
@@ -60,7 +59,11 @@ const forbidden = [
   'illustrative',
   'sample records',
   'Georgia State Patrol',
-  'Atlanta Police'
+  'Atlanta Police',
+  'OFFICIAL ER:LC MAP',
+  '5355×5355 OFFICIAL MAP',
+  'Connected to the GSRP ER:LC private server API',
+  'Player and emergency-call positions from ER:LC'
 ];
 const missing = required.filter(value => !html.includes(value));
 if (!api.includes("https://api.erlc.gg/maps/snow_postals.png")) missing.push("API uses official snow_postals.png");

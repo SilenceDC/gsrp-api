@@ -1,5 +1,5 @@
 import { CollaborativeDocument } from "./collaborative-document";
-import { authorizeDocumentCollaboration, handleGovernmentApi } from "./government";
+import { authorizeDocumentCollaboration, handleGovernmentApi, syncVerifiedAgencyRanks } from "./government";
 import { createClient } from "@libsql/client/web";
 import { handleBotAdminApi } from "./bot-admin";
 
@@ -204,6 +204,7 @@ async function verificationCheck(request: Request, env: Env): Promise<Response> 
   } catch (error) {
     return json({ ok: false, error: error instanceof Error ? error.message : "Could not save verified account." }, 500);
   } finally { db.close(); }
+  const mappedAgencyRanks = await syncVerifiedAgencyRanks(env, discordId, true).catch(() => 0);
   if (!env.DISCORD_BOT_TOKEN || !env.DISCORD_GUILD_ID || !env.DISCORD_VERIFIED_ROLE_ID) return json({ ok: false, error: "Verified account saved, but Discord role assignment is not configured." }, 503);
   const role = await fetch(`https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}/members/${discordId}/roles/${env.DISCORD_VERIFIED_ROLE_ID}`, {
     method: "PUT", headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}` }
@@ -211,7 +212,8 @@ async function verificationCheck(request: Request, env: Env): Promise<Response> 
   if (!role.ok) return json({ ok: false, error: "Account saved, but Discord could not assign the Verified role. Contact staff." }, 502);
   await env.VERIFY_SESSIONS.delete(key);
   await env.VERIFY_SESSIONS.delete(`web-verify-code:${sessionId}`);
-  return json({ ok: true, message: `Successfully verified Roblox account @${session.username}. Your Discord Verified role has been assigned.` });
+  const rankMessage = mappedAgencyRanks ? " " + mappedAgencyRanks + " department rank assignment" + (mappedAgencyRanks === 1 ? " has" : "s have") + " been synced to your CAD roster." : "";
+  return json({ ok: true, message: "Successfully verified Roblox account @" + session.username + ". Your Discord Verified role has been assigned." + rankMessage });
 }
 
 async function fetchWithRetry(

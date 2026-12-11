@@ -26,9 +26,13 @@ try {
 
   for (const file of files) {
     const version = file.slice(0, file.indexOf("_"));
+    // Both initial migrations use prefix 0001. Keep their filename keys
+    // distinct so a fresh database applies both, and existing databases can
+    // safely backfill the verified-account table on their next migration run.
+    const migrationKey = version === "0001" ? file.slice(0, -4) : version;
     const existing = await client.execute({
       sql: "SELECT version FROM schema_migrations WHERE version = ?",
-      args: [version]
+      args: [migrationKey]
     });
 
     if (existing.rows.length > 0) {
@@ -69,7 +73,7 @@ try {
     await client.executeMultiple(sql);
     await client.execute({
       sql: "INSERT INTO schema_migrations (version) VALUES (?)",
-      args: [version]
+      args: [migrationKey]
     });
   }
 

@@ -14,6 +14,8 @@ const state = {
   verified: false,
   platformAdmin: false,
   agencies: [],
+  agencyRoles: [],
+  agencyMembers: [],
   selectedAgency: "",
   documents: [],
   applicationQuestions: [],
@@ -167,28 +169,77 @@ function agencyOptions() {
   ).join("");
 }
 
+const agencyRolePermissionSets = [
+  ["Agency access", [["agency.members.read","View agency roster"],["agency.members.manage","Add, update and remove members"],["agency.roles.manage","Create and edit ranks"]]],
+  ["Personnel", [["personnel.read","View personnel records"],["personnel.read_self","View own records"],["personnel.write","Create any personnel action"],["personnel.promote","Promote members"],["personnel.demote","Demote members"],["personnel.infraction","Record infractions"],["personnel.strike","Record strikes"],["personnel.suspension","Record suspensions"],["personnel.commendation","Record commendations"],["personnel.terminate","End membership"],["personnel.resignation","Record resignations"],["personnel.leave_of_absence","Record leave of absence"],["personnel.transfer","Record transfers"],["personnel.appeals.review","Review appeals"]]],
+  ["Applications", [["applications.manage","Configure application form"],["applications.review","Review applications"]]],
+  ["Documents", [["documents.read","View agency documents"],["documents.create","Create documents"],["documents.edit","Edit drafts"],["documents.submit","Submit for approval"],["documents.approve","Approve documents"],["documents.publish","Publish documents"],["documents.delete","Delete drafts"]]]
+];
+const discordPermissionSets = [
+  ["Agency access", [["agency.members.read","View agency roster"],["agency.members.manage","Manage roster members"],["agency.roles.manage","Manage ranks and Discord setup"]]],
+  ["Personnel", [["personnel.read","View personnel records"],["personnel.read_self","View own records"],["personnel.write","Create any personnel action"],["personnel.promote","Promote members"],["personnel.demote","Demote members"],["personnel.infraction","Record infractions"],["personnel.strike","Record strikes"],["personnel.suspension","Record suspensions"],["personnel.commendation","Record commendations"],["personnel.terminate","End membership"],["personnel.resignation","Record resignations"],["personnel.leave_of_absence","Record leave of absence"],["personnel.transfer","Record transfers"],["personnel.appeals.review","Review appeals"]]],
+  ["Applications", [["applications.manage","Configure application form"],["applications.review","Review applications"]]],
+  ["Documents", [["documents.read","View agency documents"],["documents.create","Create documents"],["documents.edit","Edit drafts"],["documents.submit","Submit for approval"],["documents.approve","Approve documents"],["documents.publish","Publish documents"],["documents.delete","Delete drafts"]]]
+];
+function agencyPermissionGroup(title, permissions, selected, inputName) {
+  const values = Array.isArray(selected) ? selected.map(String) : [];
+  const name = inputName || "permissions";
+  return '<fieldset class="permission-group"><legend>' + esc(title) + '</legend><div class="permission-options">' +
+    permissions.map(([key,label]) => '<label class="permission-option"><input type="checkbox" name="' + esc(name) + '" value="' + esc(key) + '"' + (values.includes(key) ? " checked" : "") + '><span><strong>' + esc(label) + '</strong><small>' + esc(key) + '</small></span></label>').join("") +
+    '</div></fieldset>';
+}
+function permissionGroupsHtml(groups, selected, inputName) {
+  return groups.map(([title,permissions]) => agencyPermissionGroup(title, permissions, selected, inputName)).join("");
+}
+function permissionLabel(permission) {
+  const labels = {"agency.members.read":"View roster","agency.members.manage":"Manage members","agency.roles.manage":"Manage ranks","documents.read":"View documents","documents.create":"Create documents","documents.edit":"Edit drafts","documents.submit":"Submit documents","documents.approve":"Approve documents","documents.publish":"Publish documents","documents.delete":"Delete drafts","applications.manage":"Configure applications","applications.review":"Review applications","personnel.read":"View personnel records","personnel.read_self":"View own records","personnel.write":"All personnel actions","personnel.promote":"Promotions","personnel.demote":"Demotions","personnel.infraction":"Infractions","personnel.strike":"Strikes","personnel.suspension":"Suspensions","personnel.commendation":"Commendations","personnel.terminate":"End membership","personnel.resignation":"Resignations","personnel.leave_of_absence":"Leave of absence","personnel.transfer":"Transfers","personnel.appeals.review":"Review appeals"};
+  return labels[permission] || permission;
+}
+function roleEditorForm(role) {
+  const permissions = role ? role.permissions || [] : [];
+  const roleId = role ? String(role.id) : "";
+  const unrestricted = role && state.platformAdmin ? agencyPermissionGroup("Administrator", [["*","All agency permissions"]], permissions, "permissions") : "";
+  return '<form class="agency-role-form role-edit-form" data-role-edit="' + esc(roleId) + '" hidden><strong>Edit rank</strong><div class="form-grid">' +
+    '<label>Rank name<input class="field" name="name" required maxlength="60" value="' + esc(role ? role.name : "") + '"></label>' +
+    '<input type="hidden" name="key" value="' + esc(role ? role.key : "") + '">' +
+    '<label>Rank level<input class="field" type="number" name="level" min="0" max="99" required value="' + esc(role ? role.level : 0) + '"><small>Higher numbers appear higher in the roster.</small></label></div>' +
+    permissionGroupsHtml(agencyRolePermissionSets, permissions, "permissions") + unrestricted +
+    '<div class="form-actions"><button class="button button-primary">Save rank</button><button type="button" class="button button-quiet" data-cancel-role-edit>Cancel</button></div></form>';
+}
 function renderAgencies() {
   const agency = selectedAgency();
   let admin = "";
   if (state.platformAdmin) {
-    admin = '<section class="panel"><div class="panel-heading"><div><h2>Create an agency</h2><p>Agencies are configurable; no department list is hardcoded.</p></div></div>' +
-      '<form id="create-agency-form" class="form-grid"><label>Agency name<input class="field" name="name" required maxlength="80" placeholder="Georgia State Patrol"></label>' +
-      '<label>Agency code<input class="field" name="code" required maxlength="24" pattern="[a-z0-9][a-z0-9_-]{1,23}" placeholder="gsp"></label>' +
-      '<label>Agency type<input class="field" name="agencyType" maxlength="40" value="law_enforcement"></label>' +
+    admin = '<section class="panel"><div class="panel-heading"><div><h2>Create a department</h2><p>Add an agency and its public Discord invite.</p></div></div>' +
+      '<form id="create-agency-form" class="form-grid"><label>Department name<input class="field" name="name" required maxlength="80" placeholder="Georgia State Patrol"></label>' +
+      '<label>Department category<select class="field" name="agencyType"><option value="law_enforcement">Law enforcement</option><option value="fire_rescue">Fire and Rescue</option><option value="medical">EMS</option><option value="security">Security</option><option value="federal">Federal</option><option value="government">Government</option><option value="other">Other</option></select></label>' +
       '<label>Visibility<select class="field" name="visibility"><option value="private">Private</option><option value="invite_only">Invite only</option><option value="public">Public</option></select></label>' +
-      '<div class="form-actions full"><button class="button button-primary">Create agency</button></div></form></section>';
+      '<label class="full">Discord invite code or link<input class="field" name="discordInviteUrl" maxlength="120" placeholder="discord.gg/example"></label>' +
+      '<div class="form-actions full"><button class="button button-primary">Create department</button></div></form></section>';
   }
-  if (!agency) return '<div class="page-heading"><div><div class="eyebrow">ORGANISATION</div><h1>Agencies</h1><p>Set up departments and assign officials.</p></div></div>' + admin +
-    '<div class="empty-state"><strong>No agencies are configured</strong><span>A platform administrator must create the first agency.</span></div>';
-  return '<div class="page-heading"><div><div class="eyebrow">ORGANISATION</div><h1>Agency administration</h1><p>Manage agency access, role permissions and membership.</p></div></div>' + admin +
-    '<section class="panel"><div class="panel-heading"><div><h2>Agency directory</h2><p>Select an agency to manage its officials and roles.</p></div><select id="agency-selector" class="field agency-select">' + agencyOptions() + '</select></div>' +
-    '<div class="agency-summary"><div class="agency-avatar">⌂</div><div><strong>' + esc(agency.name) + '</strong><small>' + esc(agency.code) + " · " + esc(agency.agency_type) + '</small></div>' + statusPill(agency.agency_status || "active") + '</div></section>' +
-    '<div class="two-col"><section class="panel"><div class="panel-heading"><div><h2>Agency roles</h2><p>Role-specific permission sets.</p></div></div><div id="agency-roles" class="stack"><div class="loading">Loading roles…</div></div>' +
-    '<form id="create-role-form" class="compact-form"><strong>Create custom role</strong><input class="field" name="name" required placeholder="Role name"><input class="field" name="key" required placeholder="role_key"><textarea class="field" name="permissions" rows="3" placeholder="One permission per line, e.g. documents.read"></textarea><button class="button button-secondary">Create role</button></form></section>' +
-    '<section class="panel"><div class="panel-heading"><div><h2>Membership</h2><p>Add or change an official’s agency role.</p></div></div><div id="agency-members" class="stack"><div class="loading">Loading members…</div></div>' +
-    '<form id="add-member-form" class="compact-form"><strong>Add or update member</strong><input class="field" name="discordId" required inputmode="numeric" placeholder="Discord user ID"><select class="field" name="roleId" id="member-role-select" required><option value="">Load roles first</option></select><button class="button button-secondary">Save membership</button></form></section></div>';
+  if (!agency) return '<div class="page-heading"><div><div class="eyebrow">ORGANISATION</div><h1>Departments</h1><p>Manage department rosters, rank structure and personnel actions.</p></div></div>' + admin +
+    '<div class="empty-state"><strong>No departments are configured</strong><span>A platform administrator can create the first department.</span></div>';
+  const settings = state.platformAdmin
+    ? '<section class="panel"><div class="panel-heading"><div><h2>Department settings</h2><p>Update the department name and invitation link.</p></div><span class="pill">' + esc(agency.agency_status || "active") + '</span></div>' +
+      '<form id="agency-settings-form" class="form-grid"><label>Department name<input class="field" name="name" required maxlength="80" value="' + esc(agency.name) + '"></label>' +
+      '<label>Discord invite code or link<input class="field" name="discordInviteUrl" maxlength="120" value="' + esc(agency.discord_invite_url || "") + '" placeholder="discord.gg/example"></label>' +
+      '<label>Status<select class="field" name="agencyStatus"><option value="active"' + (agency.agency_status === "active" ? " selected" : "") + '>Active</option><option value="archived"' + (agency.agency_status === "archived" ? " selected" : "") + '>Archived</option></select></label>' +
+      '<div class="form-actions"><button class="button button-secondary">Save settings</button>' +
+      (agency.agency_status === "archived" ? '<button type="button" class="button button-primary" data-restore-agency="' + esc(agency.id) + '">Restore department</button><button type="button" class="button button-danger" data-permanent-delete-agency="' + esc(agency.id) + '">Delete empty department</button>' : '<button type="button" class="button button-danger" data-delete-agency="' + esc(agency.id) + '">Archive department</button>') +
+      '</div></form></section>'
+    : "";
+  return '<div class="page-heading agency-page-heading"><div><div class="eyebrow">DEPARTMENT WORKSPACE</div><h1>' + esc(agency.name) + '</h1><p>Manage the roster, rank hierarchy and department records.</p></div><select id="agency-selector" class="field agency-select">' + agencyOptions() + '</select></div>' + admin + settings +
+    '<section class="panel agency-roster-panel"><div class="panel-heading"><div><h2>Department roster</h2><p>Rank visibility is limited to this department workspace.</p></div><span class="pill" id="roster-status">Loading roster…</span></div>' +
+    '<div class="agency-stat-grid"><div class="agency-stat"><span>Active members</span><strong id="agency-active-count">—</strong></div><div class="agency-stat"><span>Other status</span><strong id="agency-other-count">—</strong></div><div class="agency-stat"><span>Ranks</span><strong id="agency-role-count">—</strong></div></div>' +
+    '<div id="agency-members" class="agency-roster-groups"><div class="loading">Loading roster…</div></div></section>' +
+    '<div class="agency-management-grid"><section class="panel"><div class="panel-heading"><div><h2>Rank hierarchy</h2><p>Set custom rank names, order and permissions for each department role.</p></div></div><div id="agency-roles" class="agency-role-list"><div class="loading">Loading ranks…</div></div>' +
+    '<form id="create-role-form" class="agency-role-form"><strong>Add a rank</strong><div class="form-grid"><label>Rank name<input class="field" name="name" required maxlength="60" placeholder="Sergeant"></label><label>Rank level<input class="field" type="number" name="level" min="0" max="99" value="10" required><small>Higher numbers appear higher in the roster.</small></label></div>' +
+    permissionGroupsHtml(agencyRolePermissionSets, [], "permissions") +
+    '<div class="form-actions"><button class="button button-primary">Create rank</button></div></form></section>' +
+    '<section class="panel"><div class="panel-heading"><div><h2>Add a member</h2><p>Verified Discord accounts can be assigned a rank and roster details.</p></div></div>' +
+    '<form id="add-member-form" class="compact-form"><label>Discord ID<input class="field" name="discordId" required inputmode="numeric" pattern="[0-9]{17,20}" placeholder="Verified Discord user ID"></label><label>Department rank<select class="field" name="roleId" id="member-role-select" required><option value="">Loading ranks…</option></select></label><label>Callsign<input class="field" name="callsign" maxlength="40" placeholder="e.g. 5F-403"></label><label>Badge number<input class="field" name="badgeNumber" maxlength="40" placeholder="Optional"></label><button class="button button-secondary">Add to roster</button></form></section></div>' +
+    '<section class="panel agency-discord-settings" id="agency-discord-panel" hidden><div class="panel-heading"><div><h2>Discord roles and activity channels</h2><p>Link server roles to department ranks and choose where department activity is posted.</p></div></div><div id="agency-discord-config"><div class="loading">Loading confirmed Discord servers…</div></div></section>';
 }
-
 function renderApplications() {
   const agency = selectedAgency();
   if (!agency) return '<div class="page-heading"><div><div class="eyebrow">RECRUITMENT</div><h1>Applications</h1><p>Configurable agency application forms and review workflows.</p></div></div><div class="empty-state"><strong>Select an agency first</strong></div>';
@@ -202,14 +253,19 @@ function renderPersonnel() {
   const agency = selectedAgency();
   if (!agency) return '<div class="page-heading"><div><div class="eyebrow">RECORDS</div><h1>Personnel</h1><p>Auditable agency personnel history.</p></div></div><div class="empty-state"><strong>Select an agency first</strong></div>';
   return '<div class="page-heading"><div><div class="eyebrow">RECORDS & OVERSIGHT</div><h1>Personnel records</h1><p>Promotions, demotions, infractions, commendations and official actions for ' + esc(agency.name) + '.</p></div><select id="agency-selector" class="field agency-select">' + agencyOptions() + '</select></div>' +
-    '<section class="panel"><div class="panel-heading"><div><h2>Record a personnel action</h2><p>Every action is attributed to the official who created it.</p></div></div>' +
-    '<form id="personnel-form" class="form-grid"><label>Target Discord ID<input class="field" name="targetDiscordId" required inputmode="numeric" placeholder="Verified official’s Discord ID"></label>' +
-    '<label>Action type<select class="field" name="actionType"><option value="promotion">Promotion</option><option value="demotion">Demotion</option><option value="infraction">Infraction</option><option value="commendation">Commendation</option><option value="termination">Termination</option><option value="note">Note</option></select></label>' +
-    '<label>Previous rank<input class="field" name="previousRank" maxlength="80"></label><label>New rank<input class="field" name="newRank" maxlength="80"></label>' +
+    '<section class="panel"><div class="panel-heading"><div><h2>Record a personnel action</h2><p>Promotions and demotions can update the member’s assigned agency rank.</p></div></div>' +
+    '<form id="personnel-form" class="form-grid"><label>Target Discord ID<input class="field" name="targetDiscordId" list="personnel-roster-options" required inputmode="numeric" placeholder="Select a roster suggestion or enter Discord ID"><datalist id="personnel-roster-options"></datalist><small>Roster suggestions appear when you have permission to view the agency roster.</small></label>' +
+    '<label>Action type<select class="field" name="actionType" id="personnel-action-type"><option value="promotion">Promotion</option><option value="demotion">Demotion</option><option value="infraction">Infraction</option><option value="strike">Strike</option><option value="suspension">Suspension</option><option value="commendation">Commendation</option><option value="resignation">Resignation</option><option value="leave_of_absence">Leave of absence</option><option value="transfer">Transfer</option><option value="termination">Termination</option><option value="note">Other note</option></select></label>' +
+    '<div id="personnel-rank-fields" class="personnel-rank-fields full"><label>Assign agency rank<select class="field" name="newRankRoleId" id="personnel-new-rank-role"><option value="">Record action without changing roster role</option></select><small>Selecting a roster role saves its name in the record and updates the member’s current rank.</small></label><label>Previous rank, if not already in roster<input class="field" name="previousRank" maxlength="80"></label><label>New rank label for record<input class="field" name="newRank" maxlength="80" placeholder="Optional manual rank text"></label></div>' +
     '<label class="full">Reason<textarea class="field" name="reason" required rows="3" maxlength="2000"></textarea></label>' +
     '<label class="full">Evidence links (one URL per line)<textarea class="field" name="evidence" rows="2" placeholder="https://..."></textarea></label>' +
     '<div class="form-actions full"><button class="button button-primary">Create personnel record</button></div></form></section>' +
     '<section class="panel"><div class="panel-heading"><div><h2>Personnel history</h2><p>Latest 200 records for this agency.</p></div></div><div id="personnel-list" class="stack"><div class="loading">Loading records…</div></div></section>';
+}
+function syncPersonnelRankControls() {
+  const action = $("personnel-action-type");
+  const fields = $("personnel-rank-fields");
+  if (action && fields) fields.hidden = !["promotion", "demotion"].includes(action.value);
 }
 
 function renderMain() {
@@ -250,6 +306,9 @@ function bindViewEvents() {
   if (addMember) addMember.addEventListener("submit", addMemberSubmit);
   const personnel = $("personnel-form");
   if (personnel) personnel.addEventListener("submit", createPersonnelSubmit);
+  const personnelAction = $("personnel-action-type");
+  if (personnelAction) personnelAction.addEventListener("change", syncPersonnelRankControls);
+  syncPersonnelRankControls();
 }
 
 function bindDocumentFilters() {
@@ -269,6 +328,7 @@ function bindDocumentFilters() {
   filter.addEventListener("change", apply);
 }
 
+
 async function loadAgencyDetails() {
   const agencyId = state.selectedAgency;
   try {
@@ -277,31 +337,85 @@ async function loadAgencyDetails() {
       api("/api/v1/government/agencies/" + encodeURIComponent(agencyId) + "/members")
     ]);
     if (state.selectedAgency !== agencyId) return;
-    $("agency-roles").innerHTML = roles.roles.length ? roles.roles.map((role) =>
-      '<div class="record-row"><div><strong>' + esc(role.name) + '</strong><small>' + esc(role.key) + " · " + esc((role.permissions || []).join(", ")) + '</small></div><span class="meta">' + (role.permissions.includes("*") ? "Full access" : role.permissions.length + " permissions") + "</span></div>"
-    ).join("") : '<div class="empty-state">No roles configured.</div>';
-    $("member-role-select").innerHTML = roles.roles.map((role) =>
-      '<option value="' + esc(role.id) + '">' + esc(role.name) + "</option>"
-    ).join("");
-    $("agency-members").innerHTML = members.members.length ? members.members.map((member) =>
-      '<div class="record-row member-row"><div><strong>' + esc(member.callsign || member.badge_number || member.discord_id) + '</strong><small>' + esc(member.role_name || "No role") + " · " + esc(member.membership_status) + '</small><small>' + esc(member.discord_id) + '</small>' +
-      '<div class="inline-actions"><select class="field" data-member-role="' + esc(member.discord_id) + '">' + roles.roles.map(role => '<option value="' + esc(role.id) + '"' + (String(role.id) === String(member.role_id) ? " selected" : "") + '>' + esc(role.name) + '</option>').join("") + '</select>' +
-      '<button class="button button-small" data-member-save="' + esc(member.discord_id) + '">Save</button><button class="button button-small" data-member-remove="' + esc(member.discord_id) + '">Remove</button></div></div></div>'
-    ).join("") : '<div class="empty-state">No agency members returned.</div>';
+    state.agencyRoles = Array.isArray(roles.roles) ? roles.roles : [];
+    state.agencyMembers = Array.isArray(members.members) ? members.members : [];
+    $("agency-role-count").textContent = String(state.agencyRoles.length);
+    $("agency-active-count").textContent = String(state.agencyMembers.filter(member => member.membership_status === "active").length);
+    $("agency-other-count").textContent = String(state.agencyMembers.filter(member => member.membership_status !== "active").length);
+    $("roster-status").textContent = state.agencyMembers.length + " total";
+    const canManageRoles = Boolean(roles.canManageRoles);
+    $("agency-roles").innerHTML = state.agencyRoles.length ? state.agencyRoles.map(role => {
+      const permissions = (role.permissions || []).map(permission => '<span class="permission-chip">' + esc(permissionLabel(String(permission))) + '</span>').join("");
+      const canEditRole = canManageRoles && (!((role.permissions || []).includes("*")) || state.platformAdmin);
+      const edit = canEditRole
+        ? '<button type="button" class="button button-small" data-edit-role="' + esc(role.id) + '">Edit rank</button>' +
+          roleEditorForm(role)
+        : "";
+      return '<article class="agency-role-card"><div class="agency-role-title"><div><strong>' + esc(role.name) + '</strong></div><div class="agency-role-rank"><span class="rank-level">LEVEL ' + esc(role.level) + '</span>' + edit + '</div></div><div class="role-permission-chips">' + (permissions || '<span class="permission-chip muted">No permissions assigned</span>') + '</div></article>';
+    }).join("") : '<div class="empty-state"><strong>No ranks configured</strong><span>Add ranks below to build the department roster.</span></div>';
+    $("member-role-select").innerHTML = state.agencyRoles.map(role => '<option value="' + esc(role.id) + '">' + esc(role.name) + ' · level ' + esc(role.level) + '</option>').join("") || '<option value="">Create a rank first</option>';
+    const canManageMembers = Boolean(roles.canManageMembers);
+    const createRoleForm = $("create-role-form");
+    const addMemberForm = $("add-member-form");
+    const settingsForm = $("agency-settings-form");
+    const discordPanel = $("agency-discord-panel");
+    if (createRoleForm) createRoleForm.hidden = !canManageRoles;
+    if (addMemberForm) addMemberForm.hidden = !canManageMembers;
+    if (settingsForm) settingsForm.hidden = !state.platformAdmin;
+    if (discordPanel) discordPanel.hidden = !canManageRoles;
+    if (canManageRoles) loadAgencyDiscordConfig(agencyId);
+    if (settingsForm) settingsForm.addEventListener("submit", saveAgencySettingsSubmit);
+    const deleteDepartment = document.querySelector("[data-delete-agency]");
+    if (deleteDepartment) deleteDepartment.addEventListener("click", () => changeAgencyStatus(agencyId, "archived"));
+    const restoreDepartment = document.querySelector("[data-restore-agency]");
+    if (restoreDepartment) restoreDepartment.addEventListener("click", () => changeAgencyStatus(agencyId, "active"));
+    const permanentlyDeleteDepartment = document.querySelector("[data-permanent-delete-agency]");
+    if (permanentlyDeleteDepartment) permanentlyDeleteDepartment.addEventListener("click", () => deleteAgencyPermanently(agencyId));
+    $("agency-roles").querySelectorAll("[data-edit-role]").forEach(button => button.addEventListener("click", () => {
+      const form = $("agency-roles").querySelector('[data-role-edit="' + button.dataset.editRole + '"]');
+      if (form) form.hidden = !form.hidden;
+    }));
+    $("agency-roles").querySelectorAll("[data-cancel-role-edit]").forEach(button => button.addEventListener("click", () => {
+      const form = button.closest("[data-role-edit]");
+      if (form) form.hidden = true;
+    }));
+    $("agency-roles").querySelectorAll("[data-role-edit]").forEach(form => form.addEventListener("submit", saveAgencyRoleSubmit));
+    const grouped = state.agencyRoles.map(role => ({role,members:state.agencyMembers.filter(member => String(member.role_id) === String(role.id))})).filter(group => group.members.length);
+    const ungrouped = state.agencyMembers.filter(member => !state.agencyRoles.some(role => String(role.id) === String(member.role_id)));
+    const groups = grouped.map(group => ({title:group.role.name,level:group.role.level,members:group.members}));
+    if (ungrouped.length) groups.push({title:"Unassigned or legacy rank",level:null,members:ungrouped});
+    $("agency-members").innerHTML = groups.length ? groups.map(group =>
+      '<section class="roster-rank-group"><div class="roster-group-heading"><div><strong>' + esc(group.title) + '</strong>' + (group.level === null ? "" : '<small>Rank level ' + esc(group.level) + '</small>') + '</div><span>' + group.members.length + (group.members.length === 1 ? ' member' : ' members') + '</span></div><div class="roster-member-list">' +
+      group.members.map(member => {
+        const primary = member.callsign || member.badge_number || member.discord_id;
+        const joined = member.joined_at ? new Date(member.joined_at).toLocaleDateString() : "Date unavailable";
+        const status = String(member.membership_status || "active");
+        const controls = canManageMembers
+          ? '<div class="roster-controls"><label>Rank<select class="field" data-member-role="' + esc(member.discord_id) + '">' + state.agencyRoles.map(role => '<option value="' + esc(role.id) + '"' + (String(role.id) === String(member.role_id) ? " selected" : "") + '>' + esc(role.name) + '</option>').join("") + '</select></label><label>Callsign<input class="field" data-member-callsign="' + esc(member.discord_id) + '" maxlength="40" value="' + esc(member.callsign || "") + '" placeholder="Callsign"></label><label>Badge<input class="field" data-member-badge="' + esc(member.discord_id) + '" maxlength="40" value="' + esc(member.badge_number || "") + '" placeholder="Badge"></label><label>Status<select class="field" data-member-status="' + esc(member.discord_id) + '"><option value="active"' + (status === "active" ? " selected" : "") + '>Active</option><option value="suspended"' + (status === "suspended" ? " selected" : "") + '>Suspended</option><option value="pending"' + (status === "pending" ? " selected" : "") + '>Pending</option></select></label><div class="inline-actions"><button class="button button-small" data-member-save="' + esc(member.discord_id) + '">Save changes</button><button class="button button-small" data-member-remove="' + esc(member.discord_id) + '">Remove</button></div></div>'
+          : "";
+        return '<article class="roster-member"><div class="roster-member-main"><span class="roster-avatar" aria-hidden="true">' + esc(String(primary).slice(0,1).toUpperCase()) + '</span><div><strong>' + esc(primary) + '</strong><small>' + esc(member.badge_number ? 'Badge ' + member.badge_number + ' · ' : '') + esc(member.discord_id) + '</small><small>Member since ' + esc(joined) + '</small></div><span class="member-status status-' + esc(status) + '">' + esc(status) + '</span></div>' + controls + '</article>';
+      }).join("") + '</div></section>'
+    ).join("") : '<div class="empty-state"><strong>No agency members yet</strong><span>Verify an account, then add it to this roster.</span></div>';
     $("agency-members").querySelectorAll("[data-member-save]").forEach(button => button.addEventListener("click", async () => {
       const discordId = button.dataset.memberSave;
-      const roleId = $("agency-members").querySelector('[data-member-role="' + discordId + '"]').value;
+      const row = button.closest(".roster-member");
       try {
         await api("/api/v1/government/agencies/" + encodeURIComponent(agencyId) + "/members/" + encodeURIComponent(discordId), {
-          method: "PATCH", body: json({ roleId, membershipStatus: "active" })
+          method: "PATCH",
+          body: json({
+            roleId: row.querySelector('[data-member-role="' + discordId + '"]').value,
+            callsign: row.querySelector('[data-member-callsign="' + discordId + '"]').value,
+            badgeNumber: row.querySelector('[data-member-badge="' + discordId + '"]').value,
+            membershipStatus: row.querySelector('[data-member-status="' + discordId + '"]').value
+          })
         });
-        notify("Agency role updated.", "success");
+        notify("Roster member updated.", "success");
         await loadAgencyDetails();
       } catch (error) { notify(error.message, "error"); }
     }));
     $("agency-members").querySelectorAll("[data-member-remove]").forEach(button => button.addEventListener("click", async () => {
       const discordId = button.dataset.memberRemove;
-      if (!confirm("Remove this official from the agency?")) return;
+      if (!confirm("Remove this official from the agency roster?")) return;
       try {
         await api("/api/v1/government/agencies/" + encodeURIComponent(agencyId) + "/members/" + encodeURIComponent(discordId), { method: "DELETE" });
         notify("Agency membership removed.", "success");
@@ -311,6 +425,127 @@ async function loadAgencyDetails() {
   } catch (error) {
     $("agency-roles").innerHTML = '<div class="empty-state">' + esc(error.message) + "</div>";
     $("agency-members").innerHTML = '<div class="empty-state">' + esc(error.message) + "</div>";
+  }
+}
+
+
+async function saveAgencySettingsSubmit(event) {
+  event.preventDefault();
+  const data = Object.fromEntries(new FormData(event.currentTarget).entries());
+  try {
+    await api("/api/v1/government/agencies/" + encodeURIComponent(state.selectedAgency), { method: "PATCH", body: json(data) });
+    await loadAgencies();
+    renderMain();
+    notify("Department settings saved.", "success");
+  } catch (error) { notify(error.message, "error"); }
+}
+async function changeAgencyStatus(agencyId, status) {
+  const agency = state.agencies.find(item => String(item.id) === String(agencyId));
+  const label = agency ? agency.name : "this department";
+  if (status === "archived" && !confirm("Delete " + label + " from active department lists? Existing records will be preserved and the department can be restored.")) return;
+  try {
+    if (status === "archived") {
+      await api("/api/v1/government/agencies/" + encodeURIComponent(agencyId), { method: "DELETE" });
+    } else {
+      await api("/api/v1/government/agencies/" + encodeURIComponent(agencyId), { method: "PATCH", body: json({ agencyStatus: "active" }) });
+    }
+    await loadAgencies();
+    renderMain();
+    notify(status === "archived" ? "Department deleted from active lists." : "Department restored.", "success");
+  } catch (error) { notify(error.message, "error"); }
+}
+async function deleteAgencyPermanently(agencyId) {
+  const agency = state.agencies.find(item => String(item.id) === String(agencyId));
+  const label = agency ? agency.name : "this department";
+  if (!confirm("Permanently delete the empty department " + label + "? Departments with history must stay archived so their records are preserved.")) return;
+  try {
+    await api("/api/v1/government/agencies/" + encodeURIComponent(agencyId) + "?permanent=true", { method: "DELETE" });
+    await loadAgencies();
+    renderMain();
+    notify("Empty department deleted.", "success");
+  } catch (error) { notify(error.message, "error"); }
+}
+async function saveAgencyRoleSubmit(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const data = new FormData(form);
+  const roleId = form.dataset.roleEdit;
+  const payload = {
+    name: String(data.get("name") || ""),
+    key: String(data.get("key") || "").trim().toLowerCase().replace(/\s+/g, "_"),
+    level: Number(data.get("level") || 0),
+    permissions: data.getAll("permissions").map(String)
+  };
+  try {
+    await api("/api/v1/government/agencies/" + encodeURIComponent(state.selectedAgency) + "/roles/" + encodeURIComponent(roleId), { method: "PATCH", body: json(payload) });
+    await loadAgencyDetails();
+    notify("Department rank updated.", "success");
+  } catch (error) { notify(error.message, "error"); }
+}
+function discordChannelSelect(eventType, label, config) {
+  const selected = (config.channelMap || {})[eventType] || "";
+  return '<label class="discord-channel-row"><span>' + esc(label) + '</span><select class="field" data-discord-channel="' + esc(eventType) + '"><option value="">Not configured</option>' +
+    (config.channels || []).map(channel => '<option value="' + esc(channel.id) + '"' + (String(channel.id) === String(selected) ? " selected" : "") + '># ' + esc(channel.name) + '</option>').join("") + '</select></label>';
+}
+async function loadAgencyDiscordConfig(agencyId, requestedGuildId) {
+  const host = $("agency-discord-config");
+  if (!host) return;
+  try {
+    const suffix = requestedGuildId ? "?guildId=" + encodeURIComponent(requestedGuildId) : "";
+    const config = await api("/api/v1/government/agencies/" + encodeURIComponent(agencyId) + "/discord-config" + suffix);
+    if (state.selectedAgency !== agencyId || !$("agency-discord-config")) return;
+    if (!config.guilds.length) {
+      host.innerHTML = '<div class="empty-state"><strong>No confirmed Discord server</strong><span>Ask the platform administrator to confirm the department server in the owner dashboard.</span></div>';
+      return;
+    }
+    const selectedGuild = config.guildId || config.guilds[0].id;
+    const channelEvents = [
+      ["application","Applications and decisions"],["promotion","Promotions"],["demotion","Demotions"],
+      ["infraction","Infractions"],["strike","Strikes"],["suspension","Suspensions"],
+      ["commendation","Commendations"],["termination","Terminations"],["resignation","Resignations"],
+      ["leave_of_absence","Leave of absence"],["appeal","Appeals"],["transfer","Transfers"],["note","Other personnel notes"]
+    ];
+    const savedPermissions = new Map((config.rolePermissions || []).map(entry => [String(entry.roleId), entry.permissions || []]));
+    const savedRanks = new Map((config.rankMappings || []).map(entry => [String(entry.roleId), String(entry.agencyRoleId)]));
+    host.innerHTML = (config.optionsError ? '<div class="form-status">' + esc(config.optionsError) + '</div>' : "") +
+      '<form id="agency-discord-form" class="agency-discord-form"><label>Confirmed Discord server<select class="field" name="guildId" id="agency-discord-guild">' +
+      config.guilds.map(guild => '<option value="' + esc(guild.id) + '"' + (String(guild.id) === String(selectedGuild) ? " selected" : "") + '>' + esc(guild.name) + '</option>').join("") +
+      '</select></label><div class="discord-settings-columns"><section><h3>Activity channels</h3><p>Choose where each type of department update is posted.</p><div class="discord-channel-list">' +
+      channelEvents.map(item => discordChannelSelect(item[0],item[1],config)).join("") +
+      '</div></section><section><h3>Discord role access and rank links</h3><p>Choose permissions for each server role and link a role to a department rank.</p><div class="discord-role-list">' +
+      ((config.roles || []).length ? config.roles.map(role => {
+        const selected = savedPermissions.get(String(role.id)) || [];
+        const mappedRank = savedRanks.get(String(role.id)) || "";
+        return '<details class="discord-role-card"><summary><span>' + esc(role.name) + '</span></summary><label>CAD rank<select class="field" data-rank-for-role="' + esc(role.id) + '"><option value="">No automatic rank</option>' +
+          state.agencyRoles.map(agencyRole => '<option value="' + esc(agencyRole.id) + '"' + (mappedRank === String(agencyRole.id) ? " selected" : "") + '>' + esc(agencyRole.name) + ' · level ' + esc(agencyRole.level) + '</option>').join("") +
+          '</select></label>' + permissionGroupsHtml(discordPermissionSets, selected, "discordPermissions") + '<input type="hidden" data-config-role="' + esc(role.id) + '"></details>';
+      }).join("") : '<div class="empty-state"><strong>No Discord roles found</strong><span>Check that the bot can read roles in this server.</span></div>') +
+      '</div></section></div><div class="form-actions"><button class="button button-primary">Save Discord settings</button></div></form>';
+    const form = $("agency-discord-form");
+    form.querySelector("#agency-discord-guild").addEventListener("change", event => loadAgencyDiscordConfig(agencyId, event.currentTarget.value));
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const channels = {};
+      form.querySelectorAll("[data-discord-channel]").forEach(select => { channels[select.dataset.discordChannel] = select.value; });
+      const rolePermissions = [], rankMappings = [];
+      form.querySelectorAll("[data-config-role]").forEach(marker => {
+        const roleId = marker.dataset.configRole;
+        const card = marker.closest(".discord-role-card");
+        const permissions = [...card.querySelectorAll('input[name="discordPermissions"]:checked')].map(input => input.value);
+        rolePermissions.push({ roleId, permissions });
+        const agencyRoleId = card.querySelector("[data-rank-for-role]").value;
+        if (agencyRoleId) rankMappings.push({ roleId, agencyRoleId });
+      });
+      try {
+        await api("/api/v1/government/agencies/" + encodeURIComponent(agencyId) + "/discord-config", {
+          method: "PUT", body: json({ guildId: selectedGuild, channels, rolePermissions, rankMappings })
+        });
+        notify("Discord roles and activity channels saved.", "success");
+        await loadAgencyDiscordConfig(agencyId, selectedGuild);
+      } catch (error) { notify(error.message, "error"); }
+    });
+  } catch (error) {
+    if (state.selectedAgency === agencyId && host) host.innerHTML = '<div class="empty-state">' + esc(error.message) + '</div>';
   }
 }
 
@@ -330,8 +565,9 @@ async function createRoleSubmit(event) {
   const data = new FormData(event.currentTarget);
   const payload = {
     name: String(data.get("name") || ""),
-    key: String(data.get("key") || ""),
-    permissions: String(data.get("permissions") || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean)
+    key: String(data.get("key") || "").trim().toLowerCase().replace(/\s+/g, "_"),
+    level: Number(data.get("level") || 0),
+    permissions: data.getAll("permissions").map(value => String(value))
   };
   try {
     await api("/api/v1/government/agencies/" + encodeURIComponent(state.selectedAgency) + "/roles", {
@@ -398,7 +634,7 @@ async function loadApplications() {
     formHtml += '<form id="application-config" class="compact-form"><strong>Configure this application form</strong>' +
       '<input class="field" name="title" value="' + esc(form?.title || "Agency application") + '" required>' +
       '<textarea class="field" name="description" rows="2" placeholder="Instructions for applicants">' + esc(form?.description || "") + '</textarea>' +
-      '<textarea class="field" name="questions" rows="5" placeholder="One question per line">' + esc(questions.map((q) => q.label).join("\n")) + '</textarea>' +
+      '<textarea class="field" name="questions" rows="5" placeholder="One question per line (up to 20; all optional)">' + esc(questions.map((q) => q.label).join("\n")) + '</textarea>' +
       '<label class="toggle"><input type="checkbox" name="isOpen"' + (Number(form?.is_open) === 1 ? " checked" : "") + '> Accept applications</label>' +
       '<button class="button button-secondary">Save form</button></form>';
   }
@@ -427,7 +663,7 @@ async function loadApplications() {
       let answers = {};
       try { answers = JSON.parse(String(app.answers_json || "{}")); } catch {}
       return '<div class="application-row"><div class="application-head"><strong>' + esc(app.applicant_roblox_username || app.applicant_discord_id) + "</strong>" + statusPill(app.application_status) + '</div><div class="answer-list">' +
-        Object.entries(answers).map(([key, value]) => "<p><b>" + esc(key) + ":</b> " + esc(value) + "</p>").join("") +
+        Object.entries(answers).map(([key, value]) => "<p><b>" + esc(questionLabels.get(key) || key) + ":</b> " + esc(value) + "</p>").join("") +
         '</div><small>' + esc(app.applicant_discord_id) + " · " + new Date(app.submitted_at).toLocaleString() + "</small>" +
         '<textarea class="field" data-review-note="' + esc(app.id) + '" rows="2" placeholder="Review note">' + esc(app.review_note || "") + "</textarea>" +
         '<div class="inline-actions"><select class="field" data-review-status="' + esc(app.id) + '"><option value="under_review">Under review</option><option value="accepted">Accept</option><option value="rejected">Reject</option></select><button class="button button-small" data-review-application="' + esc(app.id) + '">Save review</button></div></div>';
@@ -435,11 +671,11 @@ async function loadApplications() {
     listEl.querySelectorAll("[data-review-application]").forEach((button) => button.addEventListener("click", async () => {
       const id = button.dataset.reviewApplication;
       try {
-        await api("/api/v1/government/applications/" + encodeURIComponent(id), {
+        const result = await api("/api/v1/government/applications/" + encodeURIComponent(id), {
           method: "PATCH",
           body: json({ status: listEl.querySelector('[data-review-status="' + id + '"]').value, note: listEl.querySelector('[data-review-note="' + id + '"]').value })
         });
-        notify("Application review saved.", "success");
+        notify(result.discordLogged ? "Application review saved and logged in Discord." : "Application review saved. Its Discord channel is not configured or could not be reached.", "success");
         loadApplications();
       } catch (error) { notify(error.message, "error"); }
     }));
@@ -485,12 +721,12 @@ async function submitApplication(event) {
     answers[question.id] = input ? input.value.trim() : "";
   }
   try {
-    await api("/api/v1/government/agencies/" + encodeURIComponent(state.selectedAgency) + "/applications", {
+    const result = await api("/api/v1/government/agencies/" + encodeURIComponent(state.selectedAgency) + "/applications", {
       method: "POST",
       body: json({ answers })
     });
     event.currentTarget.reset();
-    notify("Application submitted to the agency.", "success");
+    notify(result.discordLogged ? "Application submitted and logged in Discord." : "Application submitted. Its Discord channel is not configured or could not be reached.", "success");
     loadMyApplications();
   } catch (error) { notify(error.message, "error"); }
 }
@@ -499,8 +735,9 @@ async function saveApplicationForm(event) {
   event.preventDefault();
   const data = new FormData(event.currentTarget);
   const questions = String(data.get("questions") || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean).map((label, index) => ({
-    id: "question_" + (index + 1), label, type: "long_text", required: true
+    id: "question_" + (index + 1), label, type: "long_text", required: false
   }));
+  if (questions.length > 20) { notify("Applications can have up to 20 questions.", "error"); return; }
   try {
     await api("/api/v1/government/agencies/" + encodeURIComponent(state.selectedAgency) + "/application-form", {
       method: "PUT",
@@ -515,27 +752,48 @@ async function createPersonnelSubmit(event) {
   event.preventDefault();
   const data = new FormData(event.currentTarget);
   const evidence = String(data.get("evidence") || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  const actionType = String(data.get("actionType") || "");
   try {
-    await api("/api/v1/government/agencies/" + encodeURIComponent(state.selectedAgency) + "/personnel", {
+    const result = await api("/api/v1/government/agencies/" + encodeURIComponent(state.selectedAgency) + "/personnel", {
       method: "POST",
       body: json({
         targetDiscordId: data.get("targetDiscordId"),
-        actionType: data.get("actionType"),
+        actionType,
         previousRank: data.get("previousRank"),
         newRank: data.get("newRank"),
+        newRankRoleId: ["promotion", "demotion"].includes(actionType) ? data.get("newRankRoleId") : "",
         reason: data.get("reason"),
         evidence
       })
     });
     event.currentTarget.reset();
-    notify("Personnel record created.", "success");
+    syncPersonnelRankControls();
+    notify(result.discordLogged ? "Personnel record created and logged in Discord." : "Personnel record created. Its Discord channel is not configured or could not be reached.", "success");
     loadPersonnel();
+    if (state.activeTab === "agencies") loadAgencyDetails();
   } catch (error) { notify(error.message, "error"); }
 }
 
 async function loadPersonnel() {
   const el = $("personnel-list");
   try {
+    const [rolesResult, membersResult] = await Promise.allSettled([
+      api("/api/v1/government/agencies/" + encodeURIComponent(state.selectedAgency) + "/roles"),
+      api("/api/v1/government/agencies/" + encodeURIComponent(state.selectedAgency) + "/members")
+    ]);
+    const roles = rolesResult.status === "fulfilled" ? rolesResult.value.roles || [] : [];
+    const members = membersResult.status === "fulfilled" ? membersResult.value.members || [] : [];
+    state.agencyRoles = roles;
+    state.agencyMembers = members;
+    const rankSelect = $("personnel-new-rank-role");
+    if (rankSelect) rankSelect.innerHTML = '<option value="">Record action without changing roster role</option>' + roles.map(role =>
+      '<option value="' + esc(role.id) + '">' + esc(role.name) + ' · level ' + esc(role.level) + '</option>'
+    ).join("");
+    const rosterOptions = $("personnel-roster-options");
+    if (rosterOptions) rosterOptions.innerHTML = members.filter(member => member.membership_status === "active").map(member => {
+      const label = [member.callsign || member.badge_number || "Official", member.role_name || "No rank", member.discord_id].join(" · ");
+      return '<option value="' + esc(member.discord_id) + '" label="' + esc(label) + '"></option>';
+    }).join("");
     let result;
     try {
       result = await api("/api/v1/government/agencies/" + encodeURIComponent(state.selectedAgency) + "/personnel");
@@ -551,7 +809,7 @@ async function loadPersonnel() {
       const reviewAction = record.appeal_status === "pending" && !own
         ? '<div class="compact-form"><textarea class="field" rows="2" data-appeal-review-note="' + esc(record.id) + '" placeholder="Review note"></textarea><div class="inline-actions"><button class="button button-small" data-appeal-review="' + esc(record.id) + '" data-decision="upheld">Uphold</button><button class="button button-small" data-appeal-review="' + esc(record.id) + '" data-decision="overturned">Overturn</button></div></div>'
         : "";
-      return '<div class="record-row personnel-record"><div><strong>' + esc(record.action_type.replaceAll("_", " ")) + " · " + esc(record.target_discord_id) + '</strong><p>' + esc(record.reason) + '</p><small>' + esc(record.previous_rank || "—") + " → " + esc(record.new_rank || "—") + " · " + new Date(record.created_at).toLocaleString() + '</small>' +
+      return '<div class="record-row personnel-record"><div><strong>' + esc(record.action_label || record.action_type.replaceAll("_", " ")) + " · " + esc(record.target_discord_id) + '</strong><p>' + esc(record.reason) + '</p><small>' + esc(record.previous_rank || "—") + " → " + esc(record.new_rank || "—") + " · " + new Date(record.created_at).toLocaleString() + '</small>' +
         (record.appeal_note ? '<p><b>Appeal:</b> ' + esc(record.appeal_note) + '</p>' : "") +
         (record.appeal_review_note ? '<p><b>Decision:</b> ' + esc(record.appeal_review_note) + '</p>' : "") + appealAction + reviewAction + '</div><div class="record-meta"><span>' + esc(record.appeal_status) + '</span><small>By ' + esc(record.created_by_discord_id) + "</small></div></div>";
     }).join("") : '<div class="empty-state"><strong>No personnel records</strong><span>Actions created for this agency will appear here.</span></div>';
@@ -571,10 +829,10 @@ async function loadPersonnel() {
       const id = button.dataset.appealReview;
       const note = el.querySelector('[data-appeal-review-note="' + id + '"]').value;
       try {
-        await api("/api/v1/government/personnel/records/" + encodeURIComponent(id) + "/appeal/review", {
+        const result = await api("/api/v1/government/personnel/records/" + encodeURIComponent(id) + "/appeal/review", {
           method: "PATCH", body: json({ decision: button.dataset.decision, note })
         });
-        notify("Personnel appeal decision saved.", "success");
+        notify(result.discordLogged ? "Appeal decision saved and logged in Discord." : "Appeal decision saved. Its Discord channel is not configured or could not be reached.", "success");
         loadPersonnel();
       } catch (error) { notify(error.message, "error"); }
     }));
@@ -654,12 +912,14 @@ function renderEditor() {
   $("editor-approve").classList.toggle("hidden", !doc.canApprove);
   $("editor-reject").classList.toggle("hidden", !doc.canApprove);
   $("editor-publish").classList.toggle("hidden", !doc.canPublish);
+  $("editor-delete").classList.toggle("hidden", !doc.canDelete);
   $("editor-save-state").textContent = doc.canEdit ? "Connecting…" : "Read-only official record";
   $("editor-save").onclick = () => saveDocument(true);
   $("editor-submit").onclick = () => documentAction("submit");
   $("editor-approve").onclick = () => documentAction("approve", "approved");
   $("editor-reject").onclick = () => documentAction("approve", "rejected");
   $("editor-publish").onclick = () => documentAction("publish");
+  $("editor-delete").onclick = deleteDocument;
   $("editor-comment-form").classList.toggle("hidden", !state.verified);
   $("editor-comment-form").onsubmit = postComment;
   loadDocumentSubresources(doc.id);
@@ -897,6 +1157,18 @@ async function documentAction(action, decision) {
     if (state.activeDocument.canEdit) connectCollaboration(state.activeDocument);
     await loadDocuments();
     notify("Document " + action + " completed.", "success");
+  } catch (error) { notify(error.message, "error"); }
+}
+
+async function deleteDocument() {
+  if (!state.activeDocument) return;
+  const documentId = state.activeDocument.id;
+  if (!confirm("Delete this draft? This cannot be undone.")) return;
+  try {
+    await api("/api/v1/government/documents/" + encodeURIComponent(documentId), { method: "DELETE" });
+    closeEditor();
+    await loadDocuments();
+    notify("Draft deleted.", "success");
   } catch (error) { notify(error.message, "error"); }
 }
 
