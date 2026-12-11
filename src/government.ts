@@ -350,8 +350,10 @@ async function agencyDiscordConfig(request:Request,db:Db,env:GovernmentEnv,disco
 async function publishApplicationPanel(db:Db,env:GovernmentEnv,discordId:string,agencyId:string):Promise<Response>{
  if(!(await ensureAgencyAccess(db,env,discordId,agencyId,"applications.manage")))return response({ok:false,error:"You do not have permission to publish this department's application panel."},403);
  if(!env.DISCORD_BOT_TOKEN)return response({ok:false,error:"Discord bot is not configured."},503);
- const form=await db.execute({sql:"SELECT a.name,a.agency_status,f.id AS form_id,f.title,f.description,f.is_open FROM agencies a JOIN agency_application_forms f ON f.agency_id=a.id WHERE a.id=? LIMIT 1",args:[agencyId]});
+ const form=await db.execute({sql:"SELECT a.name,a.agency_status,f.id AS form_id,f.title,f.description,f.questions_json,f.is_open FROM agencies a JOIN agency_application_forms f ON f.agency_id=a.id WHERE a.id=? LIMIT 1",args:[agencyId]});
  if(!form.rows.length||String(form.rows[0].agency_status)!=="active"||Number(form.rows[0].is_open)!==1)return response({ok:false,error:"Save and open the department application before publishing its panel."},409);
+ let questions:unknown[]=[];try{questions=JSON.parse(String(form.rows[0].questions_json)) as unknown[];}catch{return response({ok:false,error:"The department application form is invalid."},409);}
+ if(!questions.length||questions.length>20)return response({ok:false,error:"Add between 1 and 20 application questions before publishing the panel."},409);
  const panel=await db.execute({sql:"SELECT guild_id,channel_id,message_id FROM agency_application_panels WHERE agency_id=?",args:[agencyId]});
  if(!panel.rows.length)return response({ok:false,error:"Choose an application panel channel in the department's Discord settings first."},409);
  const route=await db.execute({sql:"SELECT channel_id FROM agency_discord_channels WHERE agency_id=? AND guild_id=? AND event_type='application' LIMIT 1",args:[agencyId,String(panel.rows[0].guild_id)]});
