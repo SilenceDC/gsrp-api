@@ -1357,4 +1357,3 @@ export async function authorizeDocumentCollaboration(
     return { allowed: false, status: 503, error: "Could not verify document permissions. Please retry." };
   } finally { db.close(); }
 }
-

@@ -118,4 +118,3 @@ try {
   client.close();
   await rm(databasePath, { force: true });
 }
-

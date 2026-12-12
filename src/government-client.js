@@ -1317,4 +1317,3 @@ $("modal").addEventListener("click", (event) => {
   if (event.target === $("modal")) closeModal();
 });
 boot().catch((error) => notify(error.message, "error"));
-

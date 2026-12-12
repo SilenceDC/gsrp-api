@@ -268,4 +268,3 @@ jobs:
           }
           console.log('Registered personnel and department application commands globally and account verification commands only in the GSRP server.');
           NODE
-
