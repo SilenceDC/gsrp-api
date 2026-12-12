@@ -249,10 +249,10 @@ function renderAgencies() {
 function renderApplications() {
   const agency = selectedAgency();
   if (!agency) return '<div class="page-heading"><div><div class="eyebrow">RECRUITMENT</div><h1>Applications</h1><p>Configurable agency application forms and review workflows.</p></div></div><div class="empty-state"><strong>Select an agency first</strong></div>';
-  return '<div class="page-heading"><div><div class="eyebrow">RECRUITMENT</div><h1>Applications</h1><p>Forms, Discord panels and review workflow for ' + esc(agency.name) + '.</p></div><select id="agency-selector" class="field agency-select">' + agencyOptions() + '</select></div>' +
-    '<div class="two-col"><section class="panel"><div class="panel-heading"><div><h2>Department applications</h2><p>Create multiple forms, choose the review channel for each, and publish a button panel.</p></div></div><div id="application-form-status" class="loading">Loading forms…</div></section>' +
-    '<section class="panel"><div class="panel-heading"><div><h2>Submitted applications</h2><p>Review and update submitted applications.</p></div></div><div id="application-review-list" class="stack"><div class="loading">Loading applications…</div></div></section></div>' +
-    '<section class="panel"><div class="panel-heading"><div><h2>My applications</h2><p>Track submissions and agency decisions.</p></div></div><div id="my-applications" class="stack"><div class="loading">Loading your applications…</div></div></section>';
+  return '<div class="page-heading agency-page-heading"><div><div class="eyebrow">DEPARTMENT WORKSPACE</div><h1>Applications</h1><p>Create forms, publish a Discord panel and review submissions for ' + esc(agency.name) + '.</p></div><select id="agency-selector" class="field agency-select">' + agencyOptions() + '</select></div>' +
+    '<div class="application-workspace"><section class="panel application-manager-panel"><div class="panel-heading"><div><h2>Application forms</h2><p>Each form has its own questions, review rules and Discord panel.</p></div><span class="pill" id="application-form-total">Loading…</span></div><div id="application-form-status" class="loading">Loading forms…</div></section>' +
+    '<div class="application-side-stack"><section class="panel"><div class="panel-heading"><div><h2>Submitted applications</h2><p>Review applications and record decisions.</p></div><span class="pill" id="application-review-total">—</span></div><div id="application-review-list" class="stack application-review-list"><div class="loading">Loading applications…</div></div></section>' +
+    '<section class="panel"><div class="panel-heading"><div><h2>My applications</h2><p>Track your submissions and department decisions.</p></div></div><div id="my-applications" class="stack"><div class="loading">Loading your applications…</div></div></section></div></div>';
 }
 
 function renderPersonnel() {
@@ -666,7 +666,7 @@ async function loadApplications() {
     let discordRoles = config?.roles || [];
     const roleSelect = (label, key, hint) => '<label class="application-role-select">' + esc(label) + '<select class="field" multiple size="4" data-app-role="' + esc(key) + '">' + discordRoles.map(role => '<option value="' + esc(role.id) + '"' + ((form?.[key] || []).map(String).includes(String(role.id)) ? ' selected' : '') + '>' + esc(role.name) + '</option>').join("") + '</select><small>' + esc(hint || "Hold Ctrl or Command to select more than one role.") + '</small></label>';
     const roleMatch = (label, key, value) => '<label class="application-role-select">' + esc(label) + '<select class="field" data-app-role-match="' + esc(key) + '"><option value="all"' + (String(value || "all") === "all" ? " selected" : "") + '>Has all selected roles</option><option value="any"' + (String(value || "all") === "any" ? " selected" : "") + '>Has any selected role</option></select><small>Controls how the selected roles are checked.</small></label>';
-    const channelSettings = '<div class="form-grid"><label>Discord server<select class="field" data-application-guild><option value="">Choose a confirmed server</option>' +
+    const channelSettings = '<div class="application-discord-settings"><div class="form-grid"><label>Discord server<select class="field" data-application-guild><option value="">Choose a confirmed server</option>' +
       guilds.map(guild => '<option value="' + esc(guild.id) + '"' + (String(guild.id) === guildValue ? " selected" : "") + '>' + esc(guild.name) + '</option>').join("") +
       '</select></label><label>Review channel<select class="field" data-application-review-channel><option value="">Choose a channel</option>' +
       channels.map(channel => '<option value="' + esc(channel.id) + '"' + (String(channel.id) === String(form?.review_channel_id || "") ? " selected" : "") + '># ' + esc(channel.name) + '</option>').join("") +
@@ -691,17 +691,17 @@ async function loadApplications() {
       roleSelect("Denied removal roles", "denied_removal_roles", "Removed when the application is denied.") +
       roleSelect("Remove roles on submit", "remove_roles_on_submit", "Removed as soon as the application is submitted.") + '</div>' +
       '<div class="application-flow-options"><label class="toggle"><input type="checkbox" name="joinDepartmentOnAccept"' + (form?.join_department_on_accept ? ' checked' : '') + '> Add accepted applicants to the department roster</label>' +
-      '<label>Reapply cooldown (days)<input class="field" type="number" name="cooldownDays" min="0" max="365" step="1" value="' + esc(form?.cooldown_days || 0) + '"><small>0 means applicants can reapply immediately after a decision.</small></label></div></details>' +
+      '<label>Reapply cooldown (days)<input class="field" type="number" name="cooldownDays" min="0" max="365" step="1" value="' + esc(form?.cooldown_days || 0) + '"><small>0 means applicants can reapply immediately after a decision.</small></label></div></details></div>' +
       (config?.optionsError ? '<small class="form-hint">' + esc(config.optionsError) + '</small>' : "");
-    formHtml += '<div class="application-form-toolbar"><label>Application form<select id="application-form-select" class="field"><option value="">Choose a form</option>' +
-      forms.map(item => '<option value="' + esc(item.id) + '"' + (String(item.id) === String(form?.id) ? " selected" : "") + '>' + esc(item.title) + (Number(item.is_open) === 1 ? " · Open" : " · Closed") + '</option>').join("") +
-      '</select></label><button class="button button-secondary" id="add-application-form" type="button"' + (forms.length >= 5 ? " disabled" : "") + '>New application · ' + forms.length + '/5</button></div>';
+    formHtml += '<div class="application-form-toolbar"><div class="application-form-tabs" role="tablist" aria-label="Department application forms">' +
+      forms.map(item => '<button class="application-form-tab' + (String(item.id) === String(form?.id) ? ' active' : '') + '" type="button" role="tab" aria-selected="' + (String(item.id) === String(form?.id)) + '" data-application-form="' + esc(item.id) + '"><strong>' + esc(item.title || 'Application form') + '</strong><small class="' + (Number(item.is_open) === 1 ? 'open-status' : '') + '">' + (Number(item.is_open) === 1 ? '● Accepting applications' : '○ Closed') + '</small></button>').join("") +
+      '</div><button class="button button-secondary" id="add-application-form" type="button"' + (forms.length >= 5 ? " disabled" : "") + '>＋ New application <span class="form-count">' + forms.length + '/5</span></button></div>';
     if (form) {
-      formHtml += '<form id="application-config" class="compact-form" data-form-id="' + esc(form.id) + '"><strong>Application settings</strong>' +
-        '<label>Application name<input class="field" name="title" maxlength="100" value="' + esc(form.title || "Agency application") + '" required></label>' +
-        '<label>Instructions<textarea class="field" name="description" rows="2" maxlength="1000" placeholder="Instructions for applicants">' + esc(form.description || "") + '</textarea></label>' + channelSettings +
-        '<div class="application-question-builder"><div class="panel-heading"><div><strong>Questions <span id="application-question-count">' + questions.length + '/20</span></strong><p>Applicants answer each one through private Discord messages. Questions may be optional.</p></div><button class="button button-small" type="button" id="add-application-question">Add question</button></div><div id="application-question-list">' + (questions.length ? questions : [{ type: "short_text", required: false }]).map(question => renderApplicationQuestionEditor(question, discordRoles)).join("") + '</div></div>' +
-        '<label class="toggle"><input type="checkbox" name="isOpen"' + (Number(form.is_open) === 1 ? " checked" : "") + '> Accept applications</label>' +
+      formHtml += '<form id="application-config" class="compact-form" data-form-id="' + esc(form.id) + '"><div class="application-config-heading"><div><strong>Configure application</strong><small>Give members a clear path to apply. They will answer each question in a private Discord DM.</small></div><span class="pill ' + (Number(form.is_open) === 1 ? 'pill-open' : 'pill-closed') + '">' + (Number(form.is_open) === 1 ? 'Accepting' : 'Closed') + '</span></div>' +
+        '<div class="application-config-grid"><div class="application-form-settings-grid"><label>Application name<input class="field" name="title" maxlength="100" value="' + esc(form.title || "Agency application") + '" required></label>' +
+        '<label class="application-description-field">Instructions<textarea class="field" name="description" rows="3" maxlength="1000" placeholder="Explain who should apply and what to expect">' + esc(form.description || "") + '</textarea></label></div>' + channelSettings + '</div>' +
+        '<div class="application-question-builder"><div class="panel-heading"><div><strong>Questions <span id="application-question-count">' + questions.length + '/20</span></strong><p>Drag the grip to reorder. Mark only essential questions as required.</p></div><button class="button button-small" type="button" id="add-application-question">＋ Add question</button></div><div id="application-question-list">' + (questions.length ? questions : [{ type: "short_text", required: false }]).map((question,index) => renderApplicationQuestionEditor(question, discordRoles,index)).join("") + '</div></div>' +
+        '<label class="toggle application-open-toggle"><input type="checkbox" name="isOpen"' + (Number(form.is_open) === 1 ? " checked" : "") + '> Accept applications <small>When closed, the Discord panel remains visible but cannot start new applications.</small></label>' +
         '<div class="form-actions"><button class="button button-secondary">Save form</button><button class="button button-primary" type="button" id="publish-application-panel"' + (Number(form.is_open) !== 1 ? " disabled" : "") + '>Post/update Discord panel</button>' +
         '<button class="button button-danger" type="button" id="delete-application-form"' + (Number(form.submission_count || 0) ? " disabled title=\"Forms with submissions are retained for review history.\"" : "") + '>Delete form</button></div></form>';
     } else {
@@ -718,21 +718,13 @@ async function loadApplications() {
     formHtml += '<div class="empty-state"><strong>No application form is selected</strong></div>';
   }
   formEl.innerHTML = formHtml || '<div class="empty-state"><strong>No application forms are available</strong></div>';
+  const formTotal = $("application-form-total");
+  if (formTotal) formTotal.textContent = forms.length + " / 5 forms";
 
   loadMyApplications();
-  const formSelect = $("application-form-select");
-  if (formSelect) formSelect.addEventListener("change", () => { state.selectedApplicationFormId = formSelect.value; loadApplications(); });
+  formEl.querySelectorAll("[data-application-form]").forEach(button => button.addEventListener("click", () => { state.selectedApplicationFormId = button.dataset.applicationForm; loadApplications(); }));
   const addButton = $("add-application-form");
-  if (addButton) addButton.addEventListener("click", async () => {
-    const title = prompt("Name this application form");
-    if (!title || !title.trim()) return;
-    addButton.disabled = true;
-    try {
-      const result = await api("/api/v1/government/agencies/" + encodeURIComponent(agencyId) + "/application-forms", { method: "POST", body: json({ title: title.trim() }) });
-      state.selectedApplicationFormId = String(result.form.id);
-      await loadApplications();
-    } catch (error) { notify(error.message, "error"); addButton.disabled = false; }
-  });
+  if (addButton) addButton.addEventListener("click", () => showNewApplicationForm(agencyId));
   const configForm = $("application-config");
   if (configForm) {
     configForm.addEventListener("submit", saveApplicationForm);
@@ -793,6 +785,8 @@ async function loadApplications() {
   }
   try {
     const applications = await api("/api/v1/government/applications?agencyId=" + encodeURIComponent(agencyId));
+    const reviewTotal = $("application-review-total");
+    if (reviewTotal) reviewTotal.textContent = String((applications.applications || []).length) + " submitted";
     listEl.innerHTML = applications.applications.length ? applications.applications.map((app) => {
       let answers = {}, questions = [], questionLabelsById = new Map();
       try { answers = JSON.parse(String(app.answers_json || "{}")); } catch {}
@@ -818,8 +812,39 @@ async function loadApplications() {
       } catch (error) { notify(error.message, "error"); }
     }));
   } catch (error) {
+    const reviewTotal = $("application-review-total");
+    if (reviewTotal) reviewTotal.textContent = "Unavailable";
     listEl.innerHTML = '<div class="empty-state"><strong>Review access restricted</strong><span>' + esc(error.message) + "</span></div>";
   }
+}
+
+function showNewApplicationForm(agencyId) {
+  if (!state.verified) { notify("Sign in and verify your Roblox account to create an application form.", "error"); return; }
+  const modal = $("modal");
+  modal.innerHTML = '<div class="modal-card application-create-card" role="document"><button type="button" class="modal-close" data-close-modal aria-label="Close">×</button><div class="eyebrow">NEW APPLICATION</div><h2>Give your application a name</h2><p>Set up a form for this department. You can add questions and choose its Discord channels next.</p><form id="new-application-form"><label>Application name<input class="field" name="title" required maxlength="100" placeholder="e.g. Georgia State Patrol Application"></label><div class="form-actions"><button type="button" class="button button-secondary" data-close-modal>Cancel</button><button type="submit" class="button button-primary">Create application</button></div></form></div>';
+  modal.classList.add("visible");
+  modal.querySelectorAll("[data-close-modal]").forEach(button => button.addEventListener("click", closeModal));
+  const form = $("new-application-form");
+  form.elements.title.focus();
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const submit = form.querySelector('[type="submit"]');
+    const title = String(new FormData(form).get("title") || "").trim();
+    if (!title) return;
+    submit.disabled = true;
+    submit.textContent = "Creating…";
+    try {
+      const result = await api("/api/v1/government/agencies/" + encodeURIComponent(agencyId) + "/application-forms", { method: "POST", body: json({ title }) });
+      state.selectedApplicationFormId = String(result.form.id);
+      closeModal();
+      await loadApplications();
+      notify("Application form created. Add its questions and publish the Discord panel when ready.", "success");
+    } catch (error) {
+      notify(error.message, "error");
+      submit.disabled = false;
+      submit.textContent = "Create application";
+    }
+  });
 }
 
 async function publishApplicationPanel(event) {
@@ -832,15 +857,14 @@ async function publishApplicationPanel(event) {
   finally { button.disabled = false; }
 }
 
-function renderApplicationQuestionEditor(question = {}, discordRoles = []) {
+function renderApplicationQuestionEditor(question = {}, discordRoles = [], index = 0) {
   const type = ["short_text", "long_text", "yes_no", "choice", "role_select"].includes(question.type) ? question.type : "short_text";
   const options = Array.isArray(question.options) ? question.options : [];
   const optionField = type === "role_select"
     ? '<label class="application-role-select">Roles applicants may choose<select class="field" data-question-options multiple size="4">' + discordRoles.map(role => '<option value="' + esc(role.id) + '"' + (options.map(String).includes(String(role.id)) ? ' selected' : '') + '>' + esc(role.name) + '</option>').join("") + '</select><small>Hold Ctrl or Command to select allowed roles. Choose the Discord server above first.</small></label>'
     : '<textarea class="field" data-question-options rows="2" placeholder="One answer choice per line"' + (type === "choice" ? "" : " hidden") + '>' + esc(options.join("\n")) + '</textarea>';
-  return '<fieldset class="application-question-config" data-question><div class="inline-actions"><strong>Question</strong><button class="button button-small" type="button" data-remove-question>Remove</button></div>' +
+  return '<fieldset class="application-question-config" data-question><div class="application-question-top"><span class="question-grip" draggable="true" data-question-drag title="Drag to reorder" aria-label="Drag to reorder">⠿</span><strong data-question-heading>Question ' + (index + 1) + '</strong><select class="field" data-question-type aria-label="Question type"><option value="short_text"' + (type === "short_text" ? " selected" : "") + '>Text</option><option value="long_text"' + (type === "long_text" ? " selected" : "") + '>Long text</option><option value="yes_no"' + (type === "yes_no" ? " selected" : "") + '>Yes / no</option><option value="choice"' + (type === "choice" ? " selected" : "") + '>Multiple choice</option><option value="role_select"' + (type === "role_select" ? " selected" : "") + '>Role select</option></select><button class="button button-small button-danger" type="button" data-remove-question aria-label="Delete question">×</button></div>' +
     '<input class="field" data-question-label maxlength="200" placeholder="Question text" value="' + esc(question.label || "") + '" required>' +
-    '<select class="field" data-question-type><option value="short_text"' + (type === "short_text" ? " selected" : "") + '>Short text</option><option value="long_text"' + (type === "long_text" ? " selected" : "") + '>Long text</option><option value="yes_no"' + (type === "yes_no" ? " selected" : "") + '>Yes / no</option><option value="choice"' + (type === "choice" ? " selected" : "") + '>Multiple choice</option><option value="role_select"' + (type === "role_select" ? " selected" : "") + '>Role select</option></select>' +
     optionField +
     '<label class="toggle"><input type="checkbox" data-question-required' + (question.required ? " checked" : "") + '> Required</label></fieldset>';
 }
@@ -849,17 +873,21 @@ function bindApplicationQuestionEditor(form, discordRolesSource = []) {
   const getDiscordRoles = () => typeof discordRolesSource === "function" ? discordRolesSource() : discordRolesSource;
   const list = form.querySelector("#application-question-list");
   const count = form.querySelector("#application-question-count");
+  let draggedQuestion = null;
   const refresh = () => {
     const cards = [...list.querySelectorAll("[data-question]")];
     count.textContent = cards.length + "/20";
     form.querySelector("#add-application-question").disabled = cards.length >= 20;
-    cards.forEach((card) => { const options = card.querySelector("[data-question-options]"); options.hidden = options.tagName !== "SELECT" && card.querySelector("[data-question-type]").value !== "choice"; });
+    cards.forEach((card,index) => { const options = card.querySelector("[data-question-options]"); options.hidden = options.tagName !== "SELECT" && card.querySelector("[data-question-type]").value !== "choice"; card.querySelector("[data-question-heading]").textContent="Question "+(index+1); });
   };
   form.querySelector("#add-application-question").addEventListener("click", () => {
     if (list.querySelectorAll("[data-question]").length >= 20) return;
-    list.insertAdjacentHTML("beforeend", renderApplicationQuestionEditor({ type: "short_text", required: false }, getDiscordRoles()));
+    list.insertAdjacentHTML("beforeend", renderApplicationQuestionEditor({ type: "short_text", required: false }, getDiscordRoles(),list.querySelectorAll("[data-question]").length));
     refresh();
   });
+  list.addEventListener("dragstart",event=>{const grip=event.target.closest("[data-question-drag]");if(!grip)return;draggedQuestion=grip.closest("[data-question]");if(!draggedQuestion)return;draggedQuestion.classList.add("dragging");event.dataTransfer.effectAllowed="move";event.dataTransfer.setData("text/plain","question");});
+  list.addEventListener("dragover",event=>{if(!draggedQuestion)return;event.preventDefault();const target=event.target.closest("[data-question]");if(!target||target===draggedQuestion)return;const rect=target.getBoundingClientRect();list.insertBefore(draggedQuestion,event.clientY<rect.top+rect.height/2?target:target.nextSibling);});
+  list.addEventListener("dragend",()=>{draggedQuestion?.classList.remove("dragging");draggedQuestion=null;refresh();});
   list.addEventListener("click", (event) => {
     const button = event.target.closest("[data-remove-question]");
     if (button && list.querySelectorAll("[data-question]").length > 1) { button.closest("[data-question]").remove(); refresh(); }
@@ -870,7 +898,7 @@ function bindApplicationQuestionEditor(form, discordRolesSource = []) {
       const card = typeSelect.closest("[data-question]");
       const optionInput = card.querySelector("[data-question-options]");
       const options = optionInput.tagName === "SELECT" ? [...optionInput.selectedOptions].map(option => option.value) : optionInput.value.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
-      card.outerHTML = renderApplicationQuestionEditor({ label: card.querySelector("[data-question-label]").value, type: typeSelect.value, required: card.querySelector("[data-question-required]").checked, options }, getDiscordRoles());
+      card.outerHTML = renderApplicationQuestionEditor({ label: card.querySelector("[data-question-label]").value, type: typeSelect.value, required: card.querySelector("[data-question-required]").checked, options }, getDiscordRoles(),[...list.querySelectorAll("[data-question]")].indexOf(card));
     }
     refresh();
   });
