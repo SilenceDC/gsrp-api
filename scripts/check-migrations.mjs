@@ -1,10 +1,7 @@
 import { createClient } from "@libsql/client";
-import { readFile, readdir, rm } from "node:fs/promises";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
+import { readFile, readdir } from "node:fs/promises";
 
-const databasePath = join(tmpdir(), `gsrp-migration-check-${process.pid}.db`);
-const client = createClient({ url: `file:${databasePath}` });
+const client = createClient({ url: "file::memory:" });
 const must = (condition, message) => { if (!condition) throw new Error(message); };
 
 try {
@@ -27,7 +24,8 @@ try {
     "agencies", "agency_roles", "agency_memberships", "audit_logs",
     "government_documents", "government_document_versions",
     "government_document_comments", "government_document_approvals",
-    "agency_application_forms", "agency_applications", "agency_application_panels", "agency_personnel_actions"
+    "agency_application_forms", "agency_application_templates", "agency_application_template_panels",
+    "agency_applications", "agency_application_panels", "agency_personnel_actions"
   ];
   const missing = required.filter((name) => !tableNames.has(name));
   must(missing.length === 0, "Missing migrated tables: " + missing.join(", "));
@@ -35,6 +33,12 @@ try {
   const roleColumns = await client.execute("PRAGMA table_info(agency_roles)");
   must(roleColumns.rows.some((row) => String(row.name) === "permissions_json"),
     "agency_roles.permissions_json was not created.");
+
+  const applicationColumns = await client.execute("PRAGMA table_info(agency_application_templates)");
+  for (const name of ["manager_roles_json", "pending_roles_json", "accepted_roles_json", "denied_roles_json", "accepted_removal_roles_json", "denied_removal_roles_json", "remove_roles_on_submit_json", "restricted_roles_json", "required_roles_json", "ping_roles_json", "restricted_roles_match", "required_roles_match", "accepted_channel_id", "denied_channel_id", "join_department_on_accept", "cooldown_days"]) {
+    must(applicationColumns.rows.some((row) => String(row.name) === name),
+      "Missing application setting column: " + name);
+  }
 
   const personnelColumns = await client.execute("PRAGMA table_info(agency_personnel_actions)");
   for (const name of ["appeal_note", "appealed_at", "appeal_reviewed_by", "appeal_review_note", "appeal_reviewed_at"]) {
@@ -89,12 +93,20 @@ try {
     args: ["migration-test-form", agencyId, now]
   });
   await client.execute({
+    sql: "INSERT INTO agency_application_templates (id, agency_id, title, questions_json, is_open, updated_by_discord_id, updated_at) VALUES (?, ?, 'Recruitment', '[]', 1, '100000000000000001', ?)",
+    args: ["migration-test-template", agencyId, now]
+  });
+  await client.execute({
     sql: "INSERT INTO agency_applications (id, agency_id, applicant_discord_id, answers_json, application_status, submitted_at, updated_at) VALUES (?, ?, '100000000000000002', '{}', 'rejected', ?, ?)",
     args: ["migration-test-application-1", agencyId, now, now]
   });
   await client.execute({
     sql: "INSERT INTO agency_applications (id, agency_id, applicant_discord_id, answers_json, application_status, submitted_at, updated_at) VALUES (?, ?, '100000000000000002', '{}', 'submitted', ?, ?)",
     args: ["migration-test-application-2", agencyId, now, now]
+  });
+  await client.execute({
+    sql: "INSERT INTO agency_applications (id, agency_id, form_id, applicant_discord_id, answers_json, application_status, submitted_at, updated_at) VALUES (?, ?, ?, '100000000000000003', '{}', 'submitted', ?, ?)",
+    args: ["migration-test-application-3", agencyId, "migration-test-template", now, now]
   });
   await client.execute({
     sql: "INSERT INTO agency_personnel_actions (id, agency_id, target_discord_id, action_type, reason, created_by_discord_id, created_at, appeal_status, appeal_note, appealed_at, appeal_reviewed_by, appeal_review_note, appeal_reviewed_at) VALUES (?, ?, '100000000000000002', 'infraction', 'Test record', '100000000000000001', ?, 'pending', 'Appeal', ?, NULL, '', NULL)",
@@ -116,5 +128,4 @@ try {
   console.log("Migration smoke test passed: " + required.length + " tables, required columns, inserts, repeat applications and foreign keys.");
 } finally {
   client.close();
-  await rm(databasePath, { force: true });
 }
