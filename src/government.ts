@@ -119,6 +119,69 @@ async function hasAgencyPermission(db:Db,env:GovernmentEnv,discordId:string,agen
  if(result.rows.length){try{const permissions=JSON.parse(String(result.rows[0].permissions_json??"[]")) as unknown;if(Array.isArray(permissions)&&(permissions.includes("*")||permissions.includes(permission)||permissions.includes(permission.split(".")[0]+".*")))return true;}catch{}}
  return hasAgencyDiscordPermission(db,env,discordId,agencyId,permission);
 }
+function parseRoleIds(value:unknown,maxItems=25):string[]|null{
+ if(!Array.isArray(value)||value.length>maxItems)return null;
+ const ids=[...new Set(value.map(item=>String(item).trim()))];
+ return ids.every(roleId=>/^\d{17,20}$/.test(roleId))?ids:null;
+}
+function storedRoleIds(value:unknown):string[]{try{const parsed=JSON.parse(String(value??"[]"));return Array.isArray(parsed)?parsed.map(String):[];}catch{return [];}}
+function roleListMatches(roleIds:string[],memberRoles:Set<string>,mode:unknown):boolean{
+ if(!roleIds.length)return true;
+ return String(mode)==="any"?roleIds.some(roleId=>memberRoles.has(roleId)):roleIds.every(roleId=>memberRoles.has(roleId));
+}
+async function applicationMemberRoles(env:GovernmentEnv,guildId:string,discordId:string):Promise<Set<string>|null>{
+ if(!env.DISCORD_BOT_TOKEN||!guildId)return null;
+ try{
+  const memberResponse=await fetch("https://discord.com/api/v10/guilds/"+guildId+"/members/"+discordId,{headers:{authorization:"Bot "+env.DISCORD_BOT_TOKEN,accept:"application/json"},signal:AbortSignal.timeout(5000)});
+  if(!memberResponse.ok)return null;
+  const member=await memberResponse.json() as {roles?:unknown};
+  return new Set(Array.isArray(member.roles)?member.roles.map(String):[]);
+ }catch{return null;}
+}
+async function checkApplicationRoleEligibility(env:GovernmentEnv,form:Record<string,unknown>,discordId:string):Promise<string|null>{
+ const required=storedRoleIds(form.required_roles_json),restricted=storedRoleIds(form.restricted_roles_json);
+ if(!required.length&&!restricted.length)return null;
+ const memberRoles=await applicationMemberRoles(env,String(form.review_guild_id??""),discordId);
+ if(!memberRoles)return "Join the department's Discord server before applying, and try again when Discord is available.";
+ if(required.length&&!roleListMatches(required,memberRoles,form.required_roles_match))return "You do not have the Discord role required for this application.";
+ const isRestricted=restricted.length&&(String(form.restricted_roles_match)==="any"?restricted.some(roleId=>memberRoles.has(roleId)):restricted.every(roleId=>memberRoles.has(roleId)));
+ if(isRestricted)return "Your Discord roles do not meet this application's eligibility rules.";
+ return null;
+}
+async function updateDiscordMemberRoles(env:GovernmentEnv,guildId:string,discordId:string,addRoleIds:string[],removeRoleIds:string[]):Promise<boolean>{
+ if(!env.DISCORD_BOT_TOKEN||!guildId||!discordId)return false;
+ const additions=[...new Set(addRoleIds)].filter(roleId=>/^\d{17,20}$/.test(roleId));
+ const removals=[...new Set(removeRoleIds)].filter(roleId=>/^\d{17,20}$/.test(roleId)&&!additions.includes(roleId));
+ try{
+  const memberResponse=await fetch("https://discord.com/api/v10/guilds/"+guildId+"/members/"+discordId,{headers:{authorization:"Bot "+env.DISCORD_BOT_TOKEN,accept:"application/json"},signal:AbortSignal.timeout(5000)});
+  if(!memberResponse.ok)return false;
+  const member=await memberResponse.json() as {roles?:unknown};
+  const roles=new Set(Array.isArray(member.roles)?member.roles.map(String):[]);
+  for(const roleId of removals)roles.delete(roleId);
+  for(const roleId of additions)roles.add(roleId);
+  const result=await fetch("https://discord.com/api/v10/guilds/"+guildId+"/members/"+discordId,{method:"PATCH",headers:{authorization:"Bot "+env.DISCORD_BOT_TOKEN,"content-type":"application/json"},body:JSON.stringify({roles:[...roles]}),signal:AbortSignal.timeout(5000)});
+  if(!result.ok)return false;
+ }catch{return false;}
+ discordMemberRoleCache.delete(guildId+":"+discordId);
+ return true;
+}
+async function hasApplicationFormReviewAccess(db:Db,env:GovernmentEnv,discordId:string,agencyId:string,formId:string):Promise<boolean>{
+ if(await ensureAgencyAccess(db,env,discordId,agencyId,"applications.review"))return true;
+ const result=await db.execute({sql:"SELECT manager_roles_json,review_guild_id FROM agency_application_templates WHERE id=? AND agency_id=?",args:[formId,agencyId]});
+ const row=result.rows[0];if(!row)return false;
+ const roleIds=storedRoleIds(row.manager_roles_json),guildId=String(row.review_guild_id??"");
+ if(!roleIds.length||!guildId)return false;
+ const memberRoles=await discordMemberRoles(env,guildId,discordId);
+ return roleIds.some(roleId=>memberRoles.has(roleId));
+}
+async function joinAgencyAfterApplication(db:Db,agencyId:string,discordId:string):Promise<boolean>{
+ const rank=await db.execute({sql:"SELECT id FROM agency_roles WHERE agency_id=? ORDER BY permission_level ASC,name ASC LIMIT 1",args:[agencyId]});
+ if(!rank.rows.length)return false;
+ const userId=await ensureUser(db,discordId),timestamp=now();
+ await db.execute({sql:`INSERT INTO agency_memberships (id,agency_id,user_id,agency_role_id,membership_status,joined_at,created_at,updated_at)
+  VALUES (?,?,?,?,'active',?,?,?) ON CONFLICT(agency_id,user_id) DO UPDATE SET agency_role_id=CASE WHEN agency_memberships.membership_status='active' THEN agency_memberships.agency_role_id ELSE excluded.agency_role_id END,membership_status='active',joined_at=COALESCE(agency_memberships.joined_at,excluded.joined_at),updated_at=excluded.updated_at`,args:[id(),agencyId,userId,String(rank.rows[0].id),timestamp,timestamp,timestamp]});
+ return true;
+}
 function normalizeDiscordInvite(value:unknown):string|null|undefined{
  const input=String(value??"").trim();if(!input)return null;
  const rawCode=input.match(/^[A-Za-z0-9_-]{2,64}$/);if(rawCode)return "https://discord.gg/"+rawCode[0];
@@ -166,6 +229,13 @@ async function logAgencyDiscordEvent(db:Db,env:GovernmentEnv,agencyId:string,eve
   return outcomes.some(Boolean);
  }catch{return false;}
 }
+async function postDiscordFields(env:GovernmentEnv,channelId:string,title:string,fields:Array<{name:string;value:string;inline?:boolean}>,color:number,pingRoleIds:string[]=[]):Promise<boolean>{
+ if(!env.DISCORD_BOT_TOKEN||!channelId)return false;
+ const groups:Array<Array<{name:string;value:string;inline:boolean}>>=[];let group:Array<{name:string;value:string;inline:boolean}>=[],total=String(title).length;
+ for(const field of fields){const item={name:String(field.name||"Details").slice(0,256),value:String(field.value||"-").slice(0,1024)||"-",inline:field.inline===true};const size=item.name.length+item.value.length;if(group.length&&(group.length>=25||total+size>5600)){groups.push(group);group=[];total=0;}group.push(item);total+=size;}
+ if(group.length||!groups.length)groups.push(group);
+ try{for(let index=0;index<groups.length;index++){const mentions=index===0?pingRoleIds.filter(roleId=>/^\d{17,20}$/.test(roleId)):[];const posted=await fetch("https://discord.com/api/v10/channels/"+channelId+"/messages",{method:"POST",headers:{authorization:"Bot "+env.DISCORD_BOT_TOKEN,"content-type":"application/json"},body:JSON.stringify({...(mentions.length?{content:mentions.map(roleId=>"<@&"+roleId+">").join(" "),allowed_mentions:{roles:mentions}}:{allowed_mentions:{parse:[]}}),embeds:[{title:(index?String(title)+" · Continued "+(index+1):String(title)).slice(0,256),color,fields:groups[index],timestamp:now()}]})});if(!posted.ok)return false;}return true;}catch{return false;}
+}
 
 async function hasPlatformAdminAccess(db: Db, env: GovernmentEnv, discordId: string): Promise<boolean> {
   if (isPlatformAdmin(env, discordId)) {
@@ -203,11 +273,11 @@ async function listAgencies(db:Db,env:GovernmentEnv,discordId:string|null):Promi
   return response({ok:true,agencies:result.rows});
  }
  if(!discordId){
-  const result=await db.execute({sql:"SELECT a.id,a.code,a.name,a.agency_type,CASE WHEN a.visibility='public' OR (a.visibility='invite_only' AND s.discord_invite_url IS NOT NULL) THEN s.discord_invite_url ELSE NULL END AS discord_invite_url FROM agencies a LEFT JOIN agency_department_settings s ON s.agency_id=a.id WHERE a.agency_status='active' AND (a.visibility='public' OR (a.visibility='invite_only' AND s.discord_invite_url IS NOT NULL) OR EXISTS(SELECT 1 FROM agency_application_forms f WHERE f.agency_id=a.id AND f.is_open=1)) ORDER BY a.name"});
+  const result=await db.execute({sql:"SELECT a.id,a.code,a.name,a.agency_type,CASE WHEN a.visibility='public' OR (a.visibility='invite_only' AND s.discord_invite_url IS NOT NULL) THEN s.discord_invite_url ELSE NULL END AS discord_invite_url FROM agencies a LEFT JOIN agency_department_settings s ON s.agency_id=a.id WHERE a.agency_status='active' AND (a.visibility='public' OR (a.visibility='invite_only' AND s.discord_invite_url IS NOT NULL) OR EXISTS(SELECT 1 FROM agency_application_templates f WHERE f.agency_id=a.id AND f.is_open=1)) ORDER BY a.name"});
   return response({ok:true,agencies:result.rows});
  }
  const result=await db.execute({
-  sql:"SELECT DISTINCT a.id,a.code,a.name,a.agency_type,a.visibility,a.agency_status,ar.name AS role_name,am.id AS membership_id,s.discord_invite_url,EXISTS(SELECT 1 FROM agency_application_forms f WHERE f.agency_id=a.id AND f.is_open=1) AS applications_open FROM agencies a LEFT JOIN agency_memberships am ON am.agency_id=a.id AND am.user_id=? AND am.membership_status='active' LEFT JOIN agency_roles ar ON ar.id=am.agency_role_id LEFT JOIN agency_department_settings s ON s.agency_id=a.id WHERE a.agency_status='active' ORDER BY a.name",
+  sql:"SELECT DISTINCT a.id,a.code,a.name,a.agency_type,a.visibility,a.agency_status,ar.name AS role_name,am.id AS membership_id,s.discord_invite_url,EXISTS(SELECT 1 FROM agency_application_templates f WHERE f.agency_id=a.id AND f.is_open=1) AS applications_open FROM agencies a LEFT JOIN agency_memberships am ON am.agency_id=a.id AND am.user_id=? AND am.membership_status='active' LEFT JOIN agency_roles ar ON ar.id=am.agency_role_id LEFT JOIN agency_department_settings s ON s.agency_id=a.id WHERE a.agency_status='active' ORDER BY a.name",
   args:["discord:"+discordId]
  });
  const agencies:Record<string,unknown>[]=[];
@@ -223,7 +293,7 @@ async function listAgencies(db:Db,env:GovernmentEnv,discordId:string|null):Promi
 }
 
 async function createAgency(db:Db,env:GovernmentEnv,discordId:string,body:Record<string,unknown>):Promise<Response>{
- if(!(await hasPlatformAdminAccess(db,env,discordId)))return response({ok:false,error:"Platform administrator permission required."},403);
+ if(!isPlatformAdmin(env,discordId))return response({ok:false,error:"Only the platform owner can create departments."},403);
  const name=String(body.name??"").trim(),requestedCode=String(body.code??"").trim().toLowerCase();
  let code=requestedCode;
  if(!code&&name.length>=2&&name.length<=80){try{code=await uniqueAgencyCode(db,name);}catch{return response({ok:false,error:"Could not generate a department code."},500);}}
@@ -254,7 +324,7 @@ async function createAgency(db:Db,env:GovernmentEnv,discordId:string,body:Record
 }
 
 async function manageAgency(request:Request,db:Db,env:GovernmentEnv,discordId:string,agencyId:string):Promise<Response>{
- if(!(await hasPlatformAdminAccess(db,env,discordId)))return response({ok:false,error:"Platform administrator permission required."},403);
+ if(!isPlatformAdmin(env,discordId))return response({ok:false,error:"Only the platform owner can manage department lifecycle settings."},403);
  const current=await db.execute({sql:"SELECT id,name,agency_status FROM agencies WHERE id=?",args:[agencyId]});
  if(!current.rows.length)return response({ok:false,error:"Department not found."},404);
  if(request.method==="DELETE"){
@@ -291,8 +361,10 @@ async function manageAgency(request:Request,db:Db,env:GovernmentEnv,discordId:st
 }
 
 async function agencyDiscordConfig(request:Request,db:Db,env:GovernmentEnv,discordId:string,agencyId:string):Promise<Response>{
- if(!(await ensureAgencyAccess(db,env,discordId,agencyId,"agency.roles.manage")))return response({ok:false,error:"You do not have permission to configure Discord access and logging."},403);
  if(request.method==="GET"){
+  const canManageRoles=await ensureAgencyAccess(db,env,discordId,agencyId,"agency.roles.manage");
+  const canManageApplications=await ensureAgencyAccess(db,env,discordId,agencyId,"applications.manage");
+  if(!canManageRoles&&!canManageApplications)return response({ok:false,error:"You do not have permission to view Discord channels."},403);
   const servers=await db.execute("SELECT guild_id,guild_name FROM discord_guild_setups WHERE setup_status='active' ORDER BY guild_name");
   const savedChannels=await db.execute({sql:"SELECT guild_id,event_type,channel_id FROM agency_discord_channels WHERE agency_id=?",args:[agencyId]});
   const savedPanel=await db.execute({sql:"SELECT guild_id,channel_id FROM agency_application_panels WHERE agency_id=?",args:[agencyId]});
@@ -310,8 +382,9 @@ async function agencyDiscordConfig(request:Request,db:Db,env:GovernmentEnv,disco
   const savedRanks=await db.execute({sql:"SELECT guild_id,role_id,agency_role_id FROM agency_discord_rank_roles WHERE agency_id=?",args:[agencyId]});
   const rankMappings=savedRanks.rows.filter(row=>String(row.guild_id)===guildId).map(row=>({roleId:String(row.role_id),agencyRoleId:String(row.agency_role_id)}));
   const applicationPanelChannelId=String(savedPanel.rows.find(row=>String(row.guild_id)===guildId)?.channel_id??"");
-  return response({ok:true,guilds:servers.rows.map(row=>({id:String(row.guild_id),name:String(row.guild_name||row.guild_id)})),guildId,channels:options.channels,roles:options.roles,optionsError,channelMap,applicationPanelChannelId,rolePermissions:[...roleMap.entries()].map(([roleId,permissions])=>({roleId,permissions})),rankMappings});
+  return response({ok:true,guilds:servers.rows.map(row=>({id:String(row.guild_id),name:String(row.guild_name||row.guild_id)})),guildId,channels:options.channels,roles:canManageRoles||canManageApplications?options.roles:[],optionsError,channelMap,applicationPanelChannelId,rolePermissions:canManageRoles?[...roleMap.entries()].map(([roleId,permissions])=>({roleId,permissions})):[],rankMappings:canManageRoles?rankMappings:[]});
  }
+ if(!(await ensureAgencyAccess(db,env,discordId,agencyId,"agency.roles.manage")))return response({ok:false,error:"You do not have permission to configure Discord access and logging."},403);
  if(request.method!=="PUT")return response({ok:false,error:"Method not allowed."},405);
  const body=await readJson(request);if(!body)return response({ok:false,error:"Invalid Discord settings."},400);
  const guildId=String(body.guildId??"");
@@ -347,29 +420,41 @@ async function agencyDiscordConfig(request:Request,db:Db,env:GovernmentEnv,disco
  return response({ok:true,guildId,channelCount:channels.length,rolePermissionCount:assignments.length,rankMappingCount:rankAssignments.length});
 }
 
-async function publishApplicationPanel(db:Db,env:GovernmentEnv,discordId:string,agencyId:string):Promise<Response>{
+async function publishApplicationPanel(request:Request,db:Db,env:GovernmentEnv,discordId:string,agencyId:string):Promise<Response>{
  if(!(await ensureAgencyAccess(db,env,discordId,agencyId,"applications.manage")))return response({ok:false,error:"You do not have permission to publish this department's application panel."},403);
  if(!env.DISCORD_BOT_TOKEN)return response({ok:false,error:"Discord bot is not configured."},503);
- const form=await db.execute({sql:"SELECT a.name,a.agency_status,f.id AS form_id,f.title,f.description,f.questions_json,f.is_open FROM agencies a JOIN agency_application_forms f ON f.agency_id=a.id WHERE a.id=? LIMIT 1",args:[agencyId]});
+ const body=await readJson(request)??{},requestedFormId=String(body.formId??"");
+ const form=await db.execute({sql:`SELECT a.name,a.agency_status,f.id AS form_id,f.title,f.description,f.questions_json,f.is_open,f.review_guild_id,f.review_channel_id,f.panel_guild_id,f.panel_channel_id
+  FROM agencies a JOIN agency_application_templates f ON f.agency_id=a.id WHERE a.id=? ${requestedFormId?"AND f.id=?":""} ORDER BY f.updated_at DESC LIMIT 1`,args:requestedFormId?[agencyId,requestedFormId]:[agencyId]});
  if(!form.rows.length||String(form.rows[0].agency_status)!=="active"||Number(form.rows[0].is_open)!==1)return response({ok:false,error:"Save and open the department application before publishing its panel."},409);
  let questions:unknown[]=[];try{questions=JSON.parse(String(form.rows[0].questions_json)) as unknown[];}catch{return response({ok:false,error:"The department application form is invalid."},409);}
  if(!questions.length||questions.length>20)return response({ok:false,error:"Add between 1 and 20 application questions before publishing the panel."},409);
- const panel=await db.execute({sql:"SELECT guild_id,channel_id,message_id FROM agency_application_panels WHERE agency_id=?",args:[agencyId]});
- if(!panel.rows.length)return response({ok:false,error:"Choose an application panel channel in the department's Discord settings first."},409);
- const route=await db.execute({sql:"SELECT channel_id FROM agency_discord_channels WHERE agency_id=? AND guild_id=? AND event_type='application' LIMIT 1",args:[agencyId,String(panel.rows[0].guild_id)]});
- if(!route.rows.length)return response({ok:false,error:"Choose an application review channel for this Discord server first."},409);
- const panelRow=panel.rows[0],guildId=String(panelRow.guild_id),channelId=String(panelRow.channel_id),messageId=String(panelRow.message_id??"");
+ const legacyPanel=await db.execute({sql:"SELECT guild_id,channel_id FROM agency_application_panels WHERE agency_id=?",args:[agencyId]});
+ const panelGuildId=String(form.rows[0].panel_guild_id??legacyPanel.rows[0]?.guild_id??""),channelId=String(form.rows[0].panel_channel_id??legacyPanel.rows[0]?.channel_id??""),formId=String(form.rows[0].form_id);
+ if(!panelGuildId||!channelId)return response({ok:false,error:"Choose the Discord server and panel channel in this application's settings first."},409);
+ const guildId=panelGuildId;
+ if(form.rows[0].review_channel_id&&String(form.rows[0].review_guild_id)!==guildId)return response({ok:false,error:"The panel and review channel must be in the same Discord server."},409);
+ let reviewReady=false;
+ if(form.rows[0].review_channel_id&&String(form.rows[0].review_guild_id)===guildId){
+  const setup=await db.execute({sql:"SELECT setup_status FROM discord_guild_setups WHERE guild_id=?",args:[guildId]});
+  reviewReady=String(setup.rows[0]?.setup_status??"")==="active";
+ }else if(!form.rows[0].review_channel_id){
+  const route=await db.execute({sql:"SELECT channel_id FROM agency_discord_channels WHERE agency_id=? AND guild_id=? AND event_type='application' LIMIT 1",args:[agencyId,guildId]});
+  reviewReady=Boolean(route.rows.length);
+ }
+ if(!reviewReady)return response({ok:false,error:"Choose a review channel for this application in the same Discord server as the panel."},409);
+ const previous=await db.execute({sql:"SELECT message_id FROM agency_application_template_panels WHERE form_id=?",args:[formId]});
+ const messageId=String(previous.rows[0]?.message_id??"");
  const name=String(form.rows[0].name),title=String(form.rows[0].title),description=String(form.rows[0].description??"");
- const payload={embeds:[{title:`${name} · ${title}`.slice(0,256),description:(description||"Apply to join this department.").slice(0,4000),color:0x1d8a78,footer:{text:"GSRP Department Applications"}}],components:[{type:1,components:[{type:2,style:1,label:"Start application",custom_id:`apply:agency:${agencyId}`}]}],allowed_mentions:{parse:[]}};
+ const payload={embeds:[{title:`${name} · ${title}`.slice(0,256),description:(description||"Apply to join this department.").slice(0,4000),color:0x1d8a78,footer:{text:"Department Applications"}}],components:[{type:1,components:[{type:2,style:1,label:"Start application",custom_id:`apply:form:${formId}`}]}],allowed_mentions:{parse:[]}};
  const url=messageId?`https://discord.com/api/v10/channels/${channelId}/messages/${messageId}`:`https://discord.com/api/v10/channels/${channelId}/messages`;
  let posted=await fetch(url,{method:messageId?"PATCH":"POST",headers:{authorization:"Bot "+env.DISCORD_BOT_TOKEN,"content-type":"application/json"},body:JSON.stringify(payload)});
  if(!posted.ok&&messageId&&posted.status===404)posted=await fetch(`https://discord.com/api/v10/channels/${channelId}/messages`,{method:"POST",headers:{authorization:"Bot "+env.DISCORD_BOT_TOKEN,"content-type":"application/json"},body:JSON.stringify(payload)});
  if(!posted.ok)return response({ok:false,error:`Discord could not publish the panel (HTTP ${posted.status}). Check the bot can view and send messages in the selected channel.`},502);
- const message=await posted.json() as {id?:string};
- const publishedMessageId=String(message.id??messageId);
- await db.execute({sql:"UPDATE agency_application_panels SET message_id=?,updated_by_discord_id=?,updated_at=? WHERE agency_id=?",args:[publishedMessageId,discordId,now(),agencyId]});
- await audit(db,discordId,"agency.application_panel.published","agency",agencyId,{guildId,channelId,messageId:publishedMessageId});
- return response({ok:true,channelId,messageId:publishedMessageId,messageUrl:`https://discord.com/channels/${guildId}/${channelId}/${publishedMessageId}`,message:"Application panel posted or updated."});
+ const message=await posted.json() as {id?:string},publishedMessageId=String(message.id??messageId),timestamp=now();
+ await db.execute({sql:"INSERT INTO agency_application_template_panels (form_id,message_id,updated_by_discord_id,updated_at) VALUES (?,?,?,?) ON CONFLICT(form_id) DO UPDATE SET message_id=excluded.message_id,updated_by_discord_id=excluded.updated_by_discord_id,updated_at=excluded.updated_at",args:[formId,publishedMessageId,discordId,timestamp]});
+ await audit(db,discordId,"agency.application_panel.published","agency_application_form",formId,{agencyId,guildId,channelId,messageId:publishedMessageId});
+ return response({ok:true,formId,channelId,messageId:publishedMessageId,messageUrl:`https://discord.com/channels/${guildId}/${channelId}/${publishedMessageId}`,message:"Application panel posted or updated."});
 }
 
 async function discordOptions(env:GovernmentEnv,guildId:string):Promise<{roles:Array<{id:string;name:string;position:number}>;channels:Array<{id:string;name:string}>}>{
@@ -579,50 +664,178 @@ async function updateAgencyMember(
   return response({ ok: true, discordId: target, roleId, membershipStatus: status });
 }
 
-async function applicationForm(request: Request, db: Db, env: GovernmentEnv, discordId: string | null, agencyId: string): Promise<Response> {
-  if (request.method === "GET") {
-    const canManage = Boolean(discordId && await ensureAgencyAccess(db, env, discordId, agencyId, "applications.manage"));
-    const result = await db.execute({
-      sql: "SELECT id, agency_id, title, description, questions_json, is_open, updated_at FROM agency_application_forms WHERE agency_id = ?",
-      args: [agencyId]
-    });
-    if (!result.rows.length) return response({ ok: true, form: null, canManage });
-    const form = result.rows[0];
-    if (Number(form.is_open) !== 1 && !canManage) return response({ ok: true, form: null, canManage: false });
-    let questions: unknown[] = [];
-    try { questions = JSON.parse(String(form.questions_json)) as unknown[]; } catch {}
-    return response({ ok: true, form: { ...form, questions }, canManage });
-  }
-  if (request.method !== "PUT" || !discordId) return response({ ok: false, error: "Sign in and use PUT to configure this form." }, 401);
-  const allowed = await ensureAgencyAccess(db, env, discordId, agencyId, "applications.manage");
-  if (!allowed) return response({ ok: false, error: "You do not have permission to configure applications." }, 403);
-  const body = await readJson(request);
-  if (!body) return response({ ok: false, error: "Invalid application form." }, 400);
-  const title = String(body.title ?? "Agency application").trim().slice(0, 100);
-  const description = String(body.description ?? "").trim().slice(0, 1000);
-  const raw = parseJsonArray(body.questions, 20);
-  if (!raw || raw.length < 1) return response({ ok: false, error: "An application form needs between 1 and 20 questions." }, 400);
-  const questions = raw.map((entry, index) => {
+type AgencyApplicationQuestion = { id: string; label: string; type: string; required: boolean; options: string[] };
+function parseAgencyApplicationQuestions(value: unknown): AgencyApplicationQuestion[] | null {
+  const raw = parseJsonArray(value, 20);
+  if (!raw || raw.length > 20) return null;
+  return raw.map((entry, index) => {
     const item = asObject(entry);
     return {
       id: String(item.id ?? `question_${index + 1}`).slice(0, 50).replace(/[^a-zA-Z0-9_-]/g, "_"),
       label: String(item.label ?? "").trim().slice(0, 200),
-      type: ["short_text", "long_text", "yes_no", "choice"].includes(String(item.type)) ? String(item.type) : "short_text",
+      type: ["short_text", "long_text", "yes_no", "choice", "role_select"].includes(String(item.type)) ? String(item.type) : "short_text",
       required: item.required === true,
       options: Array.isArray(item.options) ? item.options.slice(0, 20).map(value => String(value).slice(0, 100)) : []
     };
   });
-  if (questions.some(q => !q.label)) return response({ ok: false, error: "Every application question needs a label." }, 400);
-  await db.execute({
-    sql: `INSERT INTO agency_application_forms (id, agency_id, title, description, questions_json, is_open, updated_by_discord_id, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(agency_id) DO UPDATE SET title = excluded.title, description = excluded.description,
-      questions_json = excluded.questions_json, is_open = excluded.is_open,
-      updated_by_discord_id = excluded.updated_by_discord_id, updated_at = excluded.updated_at`,
-    args: [id(), agencyId, title, description, JSON.stringify(questions), body.isOpen === true ? 1 : 0, discordId, now()]
+}
+function applicationFormResponse(row: Record<string, unknown>, includeQuestions = true, includeSettings = false): Record<string, unknown> {
+  let questions: unknown[] = [];
+  try { questions = JSON.parse(String(row.questions_json ?? "[]")) as unknown[]; } catch {}
+  const form:Record<string,unknown>={id:row.id,agency_id:row.agency_id,title:row.title,description:row.description,is_open:row.is_open,
+    review_guild_id:row.review_guild_id,review_channel_id:row.review_channel_id,accepted_channel_id:row.accepted_channel_id,denied_channel_id:row.denied_channel_id,panel_guild_id:row.panel_guild_id,panel_channel_id:row.panel_channel_id,
+    updated_at:row.updated_at,submission_count:row.submission_count};
+  if(includeSettings)Object.assign(form,{
+    manager_roles:storedRoleIds(row.manager_roles_json),pending_roles:storedRoleIds(row.pending_roles_json),accepted_roles:storedRoleIds(row.accepted_roles_json),
+    denied_roles:storedRoleIds(row.denied_roles_json),accepted_removal_roles:storedRoleIds(row.accepted_removal_roles_json),
+    denied_removal_roles:storedRoleIds(row.denied_removal_roles_json),remove_roles_on_submit:storedRoleIds(row.remove_roles_on_submit_json),
+    restricted_roles:storedRoleIds(row.restricted_roles_json),required_roles:storedRoleIds(row.required_roles_json),ping_roles:storedRoleIds(row.ping_roles_json),
+    restricted_roles_match:String(row.restricted_roles_match??"all"),required_roles_match:String(row.required_roles_match??"all"),
+    join_department_on_accept:Number(row.join_department_on_accept)===1,cooldown_days:Number(row.cooldown_days)||0
   });
-  await audit(db, discordId, "application_form.updated", "agency", agencyId, { isOpen: body.isOpen === true, questionCount: questions.length });
-  return response({ ok: true, title, description, questions, isOpen: body.isOpen === true });
+  return includeQuestions ? { ...form, questions } : form;
+}
+async function applicationForms(request: Request, db: Db, env: GovernmentEnv, discordId: string, agencyId: string): Promise<Response> {
+  const canManage = await ensureAgencyAccess(db, env, discordId, agencyId, "applications.manage");
+  const baseCanReview = canManage || await ensureAgencyAccess(db, env, discordId, agencyId, "applications.review");
+  if (request.method === "GET") {
+    const result = await db.execute({
+      sql: `SELECT id, agency_id, title, description, questions_json, is_open, review_guild_id, review_channel_id, panel_guild_id, panel_channel_id,
+        manager_roles_json,pending_roles_json,accepted_roles_json,denied_roles_json,accepted_removal_roles_json,denied_removal_roles_json,remove_roles_on_submit_json,restricted_roles_json,required_roles_json,ping_roles_json,restricted_roles_match,required_roles_match,join_department_on_accept,cooldown_days,updated_at,
+        accepted_channel_id,denied_channel_id,(SELECT COUNT(*) FROM agency_applications app WHERE app.form_id = agency_application_templates.id) AS submission_count
+        FROM agency_application_templates WHERE agency_id = ? ORDER BY updated_at DESC LIMIT 5`,
+      args: [agencyId]
+    });
+    const forms=[] as Array<Record<string,unknown>>;let roleReviewerFound=false;
+    for(const raw of result.rows){
+      const row=raw as Record<string,unknown>;
+      const hasFormReviewAccess=!canManage&&!baseCanReview&&await hasApplicationFormReviewAccess(db,env,discordId,agencyId,String(row.id));
+      roleReviewerFound ||= hasFormReviewAccess;
+      if(canManage||baseCanReview||Number(row.is_open)===1||hasFormReviewAccess)forms.push(applicationFormResponse(row,true,canManage));
+    }
+    return response({ ok: true, forms, canManage, canReview:baseCanReview||roleReviewerFound });
+  }
+  if (request.method !== "POST") return response({ ok: false, error: "Method not allowed." }, 405);
+  if (!canManage) return response({ ok: false, error: "You do not have permission to configure applications." }, 403);
+  const body = await readJson(request);
+  const title = String(body?.title ?? "").trim().slice(0, 100);
+  if (title.length < 2) return response({ ok: false, error: "Give this application a name with at least two characters." }, 400);
+  const count = await db.execute({ sql: "SELECT COUNT(*) AS count FROM agency_application_templates WHERE agency_id = ?", args: [agencyId] });
+  if (Number(count.rows[0]?.count ?? 0) >= 5) return response({ ok: false, error: "This department already has the maximum of five application forms." }, 409);
+  const formId = id(), timestamp = now();
+  await db.execute({
+    sql: "INSERT INTO agency_application_templates (id, agency_id, title, description, questions_json, is_open, updated_by_discord_id, updated_at) VALUES (?, ?, ?, '', '[]', 0, ?, ?)",
+    args: [formId, agencyId, title, discordId, timestamp]
+  });
+  await audit(db, discordId, "application_form.created", "agency_application_form", formId, { agencyId, title });
+    return response({ ok: true, form: { id: formId, agency_id: agencyId, title, description: "", questions: [], is_open: 0, review_guild_id: null, review_channel_id: null, panel_guild_id: null, panel_channel_id: null, updated_at: timestamp } }, 201);
+}
+async function applicationTemplate(request: Request, db: Db, env: GovernmentEnv, discordId: string, agencyId: string, formId: string): Promise<Response> {
+  const formResult = await db.execute({ sql: "SELECT * FROM agency_application_templates WHERE id = ? AND agency_id = ?", args: [formId, agencyId] });
+  if (!formResult.rows.length) return response({ ok: false, error: "Application form not found." }, 404);
+  const current = formResult.rows[0] as Record<string, unknown>;
+  if (request.method === "GET") {
+    const canManage = await ensureAgencyAccess(db, env, discordId, agencyId, "applications.manage");
+    if (Number(current.is_open) !== 1 && !canManage) return response({ ok: false, error: "This application is closed." }, 404);
+    return response({ ok: true, form: applicationFormResponse(current,true,canManage), canManage });
+  }
+  if (!(await ensureAgencyAccess(db, env, discordId, agencyId, "applications.manage"))) return response({ ok: false, error: "You do not have permission to configure applications." }, 403);
+  if (request.method === "DELETE") {
+    const submissions = await db.execute({ sql: "SELECT id FROM agency_applications WHERE form_id = ? LIMIT 1", args: [formId] });
+    if (submissions.rows.length) return response({ ok: false, error: "This application has submissions. Close it to preserve the review history." }, 409);
+    await db.execute({ sql: "DELETE FROM agency_application_templates WHERE id = ? AND agency_id = ?", args: [formId, agencyId] });
+    await audit(db, discordId, "application_form.deleted", "agency_application_form", formId, { agencyId, title: current.title });
+    return response({ ok: true, id: formId, deleted: true });
+  }
+  if (request.method !== "PUT") return response({ ok: false, error: "Method not allowed." }, 405);
+  const body = await readJson(request);
+  if (!body) return response({ ok: false, error: "Invalid application form." }, 400);
+  const title = String(body.title ?? current.title).trim().slice(0, 100);
+  const description = String(body.description ?? current.description ?? "").trim().slice(0, 1000);
+  let currentQuestions: unknown = [];
+  try { currentQuestions = JSON.parse(String(current.questions_json ?? "[]")); } catch {}
+  const questions = parseAgencyApplicationQuestions(body.questions ?? currentQuestions);
+  if (!questions || questions.length > 20 || (body.isOpen === true && !questions.length)) return response({ ok: false, error: "An open application needs between 1 and 20 questions." }, 400);
+  if (questions.some(question => !question.label || (["choice","role_select"].includes(question.type) && question.options.length === 0))) return response({ ok: false, error: "Every question needs text, and choice questions need at least one option." }, 400);
+  if (title.length < 2) return response({ ok: false, error: "Application name must be at least two characters." }, 400);
+  const discordGuildId = String(body.discordGuildId ?? body.reviewGuildId ?? current.review_guild_id ?? current.panel_guild_id ?? "").trim();
+  const reviewChannelId = String(body.reviewChannelId ?? current.review_channel_id ?? "").trim();
+  const acceptedChannelId=String(body.acceptedChannelId??current.accepted_channel_id??"").trim();
+  const deniedChannelId=String(body.deniedChannelId??current.denied_channel_id??"").trim();
+  const panelChannelId = String(body.panelChannelId ?? current.panel_channel_id ?? "").trim();
+  const roleSettings=[
+    ["managerRoles","manager_roles_json"], ["pendingRoles","pending_roles_json"], ["acceptedRoles","accepted_roles_json"],
+    ["deniedRoles","denied_roles_json"], ["acceptedRemovalRoles","accepted_removal_roles_json"],
+    ["deniedRemovalRoles","denied_removal_roles_json"], ["removeRolesOnSubmit","remove_roles_on_submit_json"],
+    ["restrictedRoles","restricted_roles_json"], ["requiredRoles","required_roles_json"], ["pingRoles","ping_roles_json"]
+  ] as const;
+  const parsedRoleSettings:Record<string,string[]>={};
+  for(const [input,column] of roleSettings){
+    const selected=body[input]===undefined?storedRoleIds(current[column]):parseRoleIds(body[input]);
+    if(!selected)return response({ok:false,error:"Choose up to 25 valid Discord roles for each application setting."},400);
+    parsedRoleSettings[column]=selected;
+  }
+  const questionRoleIds=[...new Set(questions.filter(question=>question.type==="role_select").flatMap(question=>question.options))];
+  if(questionRoleIds.some(roleId=>!/^[0-9]{17,20}$/.test(roleId)))return response({ok:false,error:"Role selection questions must use roles from the selected Discord server."},400);
+  const hasSelectedRoles=Object.values(parsedRoleSettings).some(value=>value.length>0)||questionRoleIds.length>0;
+  const restrictedRolesMatch=String(body.restrictedRolesMatch??current.restricted_roles_match??"all");
+  const requiredRolesMatch=String(body.requiredRolesMatch??current.required_roles_match??"all");
+  if(!["all","any"].includes(restrictedRolesMatch)||!["all","any"].includes(requiredRolesMatch))return response({ok:false,error:"Choose whether each role rule matches all roles or any role."},400);
+  if ((reviewChannelId || acceptedChannelId || deniedChannelId || panelChannelId || hasSelectedRoles) && !discordGuildId) return response({ ok: false, error: "Choose a Discord server before selecting application channels or roles." }, 400);
+  if (discordGuildId && (reviewChannelId || acceptedChannelId || deniedChannelId || panelChannelId || hasSelectedRoles)) {
+    const setup = await db.execute({ sql: "SELECT setup_status FROM discord_guild_setups WHERE guild_id = ?", args: [discordGuildId] });
+    if (!setup.rows.length || String(setup.rows[0].setup_status) !== "active") return response({ ok: false, error: "Choose a confirmed Discord server for this application's channels." }, 409);
+    if (!env.DISCORD_BOT_TOKEN) return response({ ok: false, error: "Discord bot is not configured." }, 503);
+    let options: { roles: Array<{id:string;name:string;position:number}>; channels: Array<{id:string;name:string}> };
+    try { options = await discordOptions(env, discordGuildId); } catch (error) { return response({ ok: false, error: error instanceof Error ? error.message : "Could not load Discord channels." }, 502); }
+    if (reviewChannelId && !options.channels.some(channel => channel.id === reviewChannelId)) return response({ ok: false, error: "Choose a review text channel from the selected Discord server." }, 400);
+    if (acceptedChannelId && !options.channels.some(channel => channel.id === acceptedChannelId)) return response({ ok: false, error: "Choose an accepted submissions channel from the selected Discord server." }, 400);
+    if (deniedChannelId && !options.channels.some(channel => channel.id === deniedChannelId)) return response({ ok: false, error: "Choose a denied submissions channel from the selected Discord server." }, 400);
+    if (panelChannelId && !options.channels.some(channel => channel.id === panelChannelId)) return response({ ok: false, error: "Choose a panel text channel from the selected Discord server." }, 400);
+    const availableRoles=new Set(options.roles.map(role=>role.id));
+    if(Object.values(parsedRoleSettings).some(roleIds=>roleIds.some(roleId=>!availableRoles.has(roleId))))return response({ok:false,error:"One or more selected roles are no longer available in the selected Discord server."},400);
+    if(questionRoleIds.some(roleId=>!availableRoles.has(roleId)))return response({ok:false,error:"One or more question roles are no longer available in the selected Discord server."},400);
+  }
+  if (body.isOpen === true && !reviewChannelId) {
+    const fallback = await db.execute({ sql: "SELECT c.guild_id,c.channel_id FROM agency_discord_channels c JOIN discord_guild_setups gs ON gs.guild_id = c.guild_id AND gs.setup_status = 'active' WHERE c.agency_id = ? AND c.event_type = 'application' LIMIT 1", args: [agencyId] });
+    if (!fallback.rows.length) return response({ ok: false, error: "Choose a review channel for this application before opening it." }, 409);
+    if(discordGuildId&&String(fallback.rows[0].guild_id)!==discordGuildId)return response({ok:false,error:"This application's review channel must be in the same Discord server as its panel."},409);
+  }
+  const cooldownDays=body.cooldownDays===undefined?Number(current.cooldown_days)||0:Number(body.cooldownDays);
+  if(!Number.isInteger(cooldownDays)||cooldownDays<0||cooldownDays>365)return response({ok:false,error:"Cooldown must be a whole number between 0 and 365 days."},400);
+  const joinDepartmentOnAccept=body.joinDepartmentOnAccept===undefined?Number(current.join_department_on_accept)===1:body.joinDepartmentOnAccept===true;
+  const reviewGuildId=reviewChannelId||acceptedChannelId||deniedChannelId||panelChannelId||hasSelectedRoles?discordGuildId:null;
+  const timestamp = now();
+  await db.execute({
+    sql: `UPDATE agency_application_templates SET title=?,description=?,questions_json=?,is_open=?,review_guild_id=?,review_channel_id=?,accepted_channel_id=?,denied_channel_id=?,panel_guild_id=?,panel_channel_id=?,
+      manager_roles_json=?,pending_roles_json=?,accepted_roles_json=?,denied_roles_json=?,accepted_removal_roles_json=?,denied_removal_roles_json=?,remove_roles_on_submit_json=?,restricted_roles_json=?,required_roles_json=?,ping_roles_json=?,restricted_roles_match=?,required_roles_match=?,join_department_on_accept=?,cooldown_days=?,updated_by_discord_id=?,updated_at=? WHERE id=? AND agency_id=?`,
+    args: [title, description, JSON.stringify(questions), body.isOpen === true ? 1 : 0, reviewGuildId, reviewChannelId || null,acceptedChannelId||null,deniedChannelId||null,
+      panelChannelId ? discordGuildId : null, panelChannelId || null, JSON.stringify(parsedRoleSettings.manager_roles_json), JSON.stringify(parsedRoleSettings.pending_roles_json),
+      JSON.stringify(parsedRoleSettings.accepted_roles_json), JSON.stringify(parsedRoleSettings.denied_roles_json), JSON.stringify(parsedRoleSettings.accepted_removal_roles_json),
+      JSON.stringify(parsedRoleSettings.denied_removal_roles_json), JSON.stringify(parsedRoleSettings.remove_roles_on_submit_json),JSON.stringify(parsedRoleSettings.restricted_roles_json),JSON.stringify(parsedRoleSettings.required_roles_json),JSON.stringify(parsedRoleSettings.ping_roles_json),restrictedRolesMatch,requiredRolesMatch,joinDepartmentOnAccept?1:0,cooldownDays,discordId,timestamp,formId,agencyId]
+  });
+  await audit(db, discordId, "application_form.updated", "agency_application_form", formId, { agencyId, isOpen: body.isOpen === true, questionCount: questions.length, reviewChannelId: reviewChannelId || null, panelChannelId: panelChannelId || null });
+  return response({ ok: true, form: { id: formId, agency_id: agencyId, title, description, questions, is_open: body.isOpen === true ? 1 : 0, review_guild_id: reviewGuildId, review_channel_id: reviewChannelId || null,accepted_channel_id:acceptedChannelId||null,denied_channel_id:deniedChannelId||null, panel_guild_id: panelChannelId ? discordGuildId : null, panel_channel_id: panelChannelId || null,manager_roles:parsedRoleSettings.manager_roles_json,pending_roles:parsedRoleSettings.pending_roles_json,accepted_roles:parsedRoleSettings.accepted_roles_json,denied_roles:parsedRoleSettings.denied_roles_json,accepted_removal_roles:parsedRoleSettings.accepted_removal_roles_json,denied_removal_roles:parsedRoleSettings.denied_removal_roles_json,remove_roles_on_submit:parsedRoleSettings.remove_roles_on_submit_json,restricted_roles:parsedRoleSettings.restricted_roles_json,required_roles:parsedRoleSettings.required_roles_json,ping_roles:parsedRoleSettings.ping_roles_json,restricted_roles_match:restrictedRolesMatch,required_roles_match:requiredRolesMatch,join_department_on_accept:joinDepartmentOnAccept?1:0,cooldown_days:cooldownDays,updated_at:timestamp } });
+}
+async function applicationForm(request: Request, db: Db, env: GovernmentEnv, discordId: string | null, agencyId: string): Promise<Response> {
+  if (!discordId) return response({ ok: false, error: "Sign in to view this department's application." }, 401);
+  if (request.method === "GET") {
+    const canManage = await ensureAgencyAccess(db, env, discordId, agencyId, "applications.manage");
+    const result = await db.execute({ sql: "SELECT * FROM agency_application_templates WHERE agency_id = ? AND (is_open = 1 OR ?) ORDER BY updated_at DESC LIMIT 1", args: [agencyId, canManage ? 1 : 0] });
+    return response({ ok: true, form: result.rows[0] ? applicationFormResponse(result.rows[0] as Record<string, unknown>) : null, canManage });
+  }
+  if (request.method === "PUT") {
+    const body = await readJson(request);
+    if (!body) return response({ ok: false, error: "Invalid application form." }, 400);
+    const existing = await db.execute({ sql: "SELECT id FROM agency_application_templates WHERE agency_id = ? ORDER BY updated_at DESC LIMIT 1", args: [agencyId] });
+    if (existing.rows.length) return applicationTemplate(new Request(request.url, { method: "PUT", headers: request.headers, body: JSON.stringify(body) }), db, env, discordId, agencyId, String(existing.rows[0].id));
+    const created = await applicationForms(new Request(request.url, { method: "POST", headers: request.headers, body: JSON.stringify({ title: body.title }) }), db, env, discordId, agencyId);
+    if (!created.ok) return created;
+    const data = await created.json() as { form?: { id?: string } };
+    if (!data.form?.id) return response({ ok: false, error: "Could not create the application form." }, 500);
+    return applicationTemplate(new Request(request.url, { method: "PUT", headers: request.headers, body: JSON.stringify(body) }), db, env, discordId, agencyId, String(data.form.id));
+  }
+  return response({ ok: false, error: "Method not allowed." }, 405);
 }
 
 async function submitApplication(request: Request, db: Db, env: GovernmentEnv, discordId: string, agencyId: string): Promise<Response> {
@@ -631,11 +844,17 @@ async function submitApplication(request: Request, db: Db, env: GovernmentEnv, d
   if (!body) return response({ ok: false, error: "Invalid application." }, 400);
   const agency = await db.execute({ sql: "SELECT name, agency_status FROM agencies WHERE id = ?", args: [agencyId] });
   if (!agency.rows.length || String(agency.rows[0].agency_status) !== "active") return response({ ok: false, error: "This department is not accepting applications." }, 404);
+  const requestedFormId = String(body.formId ?? "").trim();
   const formResult = await db.execute({
-    sql: "SELECT questions_json, is_open FROM agency_application_forms WHERE agency_id = ?",
-    args: [agencyId]
+    sql: `SELECT id, title, questions_json, is_open, review_guild_id, review_channel_id, pending_roles_json, remove_roles_on_submit_json, restricted_roles_json, required_roles_json, ping_roles_json, restricted_roles_match, required_roles_match, cooldown_days FROM agency_application_templates
+      WHERE agency_id = ? AND is_open = 1 ${requestedFormId ? "AND id = ?" : ""} ORDER BY updated_at DESC LIMIT 1`,
+    args: requestedFormId ? [agencyId, requestedFormId] : [agencyId]
   });
-  if (!formResult.rows.length || Number(formResult.rows[0].is_open) !== 1) return response({ ok: false, error: "Applications are currently closed for this agency." }, 409);
+  if (!formResult.rows.length) return response({ ok: false, error: requestedFormId ? "This application is closed or no longer available." : "Applications are currently closed for this agency." }, 409);
+  const form = formResult.rows[0];
+  const formId = String(form.id);
+  const eligibilityError=await checkApplicationRoleEligibility(env,form as Record<string,unknown>,discordId);
+  if(eligibilityError)return response({ok:false,error:eligibilityError},403);
   const questions = JSON.parse(String(formResult.rows[0].questions_json)) as Array<{
     id: string; label: string; required: boolean; type?: string; options?: string[];
   }>;
@@ -651,6 +870,10 @@ async function submitApplication(request: Request, db: Db, env: GovernmentEnv, d
     if (question.type === "choice" && value && !(question.options ?? []).includes(value)) {
       return response({ ok: false, error: `Choose a valid option for "${question.label}".` }, 400);
     }
+    if (question.type === "role_select" && value) {
+      const selectedRole=value.match(/^<@&(\d{17,20})>$/)?.[1];
+      if(!selectedRole||!(question.options??[]).includes(selectedRole))return response({ok:false,error:`Choose a valid role for "${question.label}".`},400);
+    }
     if (question.type === "yes_no" && value && !["Yes", "No"].includes(value)) {
       return response({ ok: false, error: `Choose Yes or No for "${question.label}".` }, 400);
     }
@@ -658,21 +881,35 @@ async function submitApplication(request: Request, db: Db, env: GovernmentEnv, d
   }
   if (JSON.stringify(answers).length > 16000) return response({ ok: false, error: "Application answers are too large." }, 413);
   const existingApplication = await db.execute({
-    sql: "SELECT id FROM agency_applications WHERE agency_id = ? AND applicant_discord_id = ? AND application_status IN ('submitted', 'under_review') LIMIT 1",
-    args: [agencyId, discordId]
+    sql: "SELECT id FROM agency_applications WHERE agency_id = ? AND form_id = ? AND applicant_discord_id = ? AND application_status IN ('submitted', 'under_review') LIMIT 1",
+    args: [agencyId, formId, discordId]
   });
-  if (existingApplication.rows.length) return response({ ok: false, error: "You already have an application awaiting review for this agency." }, 409);
+  if (existingApplication.rows.length) return response({ ok: false, error: "You already have an application awaiting review for this form." }, 409);
+  const cooldownDays=Number(form.cooldown_days)||0;
+  if(cooldownDays>0){
+    const latest=await db.execute({sql:"SELECT updated_at FROM agency_applications WHERE agency_id=? AND form_id=? AND applicant_discord_id=? AND application_status IN ('accepted','rejected') ORDER BY updated_at DESC LIMIT 1",args:[agencyId,formId,discordId]});
+    const lastReview=latest.rows[0]?.updated_at?Date.parse(String(latest.rows[0].updated_at)):NaN;
+    if(Number.isFinite(lastReview)&&lastReview>Date.now()-cooldownDays*86400000)return response({ok:false,error:"You can apply to this form again after the "+cooldownDays+" day cooldown."},409);
+  }
   const account = await db.execute({ sql: "SELECT roblox_username FROM verified_accounts WHERE discord_id = ?", args: [discordId] });
   const applicationId = id();
   await db.execute({
-    sql: "INSERT INTO agency_applications (id, agency_id, applicant_discord_id, applicant_roblox_username, answers_json, application_status, submitted_at, updated_at) VALUES (?, ?, ?, ?, ?, 'submitted', ?, ?)",
-    args: [applicationId, agencyId, discordId, String(account.rows[0]?.roblox_username ?? ""), JSON.stringify(answers), now(), now()]
+    sql: "INSERT INTO agency_applications (id, agency_id, form_id, applicant_discord_id, applicant_roblox_username, answers_json, application_status, submitted_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'submitted', ?, ?)",
+    args: [applicationId, agencyId, formId, discordId, String(account.rows[0]?.roblox_username ?? ""), JSON.stringify(answers), now(), now()]
   });
+  const roleSyncRequested=storedRoleIds(form.pending_roles_json).length+storedRoleIds(form.remove_roles_on_submit_json).length>0;
+  const discordRolesSynced=roleSyncRequested?await updateDiscordMemberRoles(env,String(form.review_guild_id??""),discordId,storedRoleIds(form.pending_roles_json),storedRoleIds(form.remove_roles_on_submit_json)):undefined;
   const fields: Array<{name:string;value:string;inline?:boolean}> = [{ name: "Applicant", value: String(account.rows[0]?.roblox_username ?? "Verified player") + " (<@" + discordId + ">)" }, { name: "Application", value: applicationId }];
   for (const question of questions.slice(0, 20)) fields.push({ name: question.label, value: (answers[question.id] || "No response").slice(0, 1024) });
-  const discordLogged = await logAgencyDiscordEvent(db, env, agencyId, "application", "New application · " + String(agency.rows[0].name), fields, 0x4d9de0);
+  let discordLogged = false;
+  if (form.review_channel_id) {
+    const setup = await db.execute({ sql: "SELECT setup_status FROM discord_guild_setups WHERE guild_id = ?", args: [String(form.review_guild_id ?? "")] });
+    if (String(setup.rows[0]?.setup_status ?? "") === "active") discordLogged = await postDiscordFields(env, String(form.review_channel_id), "New application · " + String(agency.rows[0].name) + " · " + String(form.title), fields, 0x4d9de0,storedRoleIds(form.ping_roles_json));
+  } else {
+    discordLogged = await logAgencyDiscordEvent(db, env, agencyId, "application", "New application · " + String(agency.rows[0].name) + " · " + String(form.title), fields, 0x4d9de0);
+  }
   if(!discordLogged)await audit(db, discordId, "application.submitted", "application", applicationId, { agencyId });
-  return response({ ok: true, applicationId, discordLogged, message: "Application submitted." }, 201);
+  return response({ ok: true, applicationId, formId, formTitle: form.title, discordLogged, ...(discordRolesSynced===undefined?{}:{discordRolesSynced}), message: "Application submitted." }, 201);
 }
 
 async function withdrawApplication(db: Db, env: GovernmentEnv, discordId: string, applicationId: string): Promise<Response> {
@@ -698,9 +935,10 @@ async function withdrawApplication(db: Db, env: GovernmentEnv, discordId: string
 
 async function listMyApplications(db: Db, discordId: string): Promise<Response> {
   const result = await db.execute({
-    sql: `SELECT app.id, app.agency_id, a.name AS agency_name, app.application_status,
+    sql: `SELECT app.id, app.agency_id, a.name AS agency_name, f.title AS form_title, app.application_status,
       app.review_note, app.submitted_at, app.updated_at
       FROM agency_applications app JOIN agencies a ON a.id = app.agency_id
+      LEFT JOIN agency_application_templates f ON f.id = app.form_id
       WHERE app.applicant_discord_id = ? ORDER BY app.submitted_at DESC LIMIT 100`,
     args: [discordId]
   });
@@ -711,27 +949,41 @@ async function listApplications(request: Request, db: Db, env: GovernmentEnv, di
   const agencyId = new URL(request.url).searchParams.get("agencyId") ?? "";
   if (!agencyId) return response({ ok: false, error: "agencyId is required." }, 400);
   const allowed = await ensureAgencyAccess(db, env, discordId, agencyId, "applications.review");
-  if (!allowed) return response({ ok: false, error: "You do not have permission to review applications." }, 403);
   const result = await db.execute({
-    sql: `SELECT id, agency_id, applicant_discord_id, applicant_roblox_username, application_status,
-      reviewer_discord_id, review_note, answers_json, submitted_at, updated_at
-      FROM agency_applications WHERE agency_id = ? ORDER BY submitted_at DESC LIMIT 200`,
+    sql: `SELECT app.id, app.agency_id, app.form_id, f.title AS form_title, f.questions_json, f.review_guild_id, f.manager_roles_json,
+      app.applicant_discord_id, app.applicant_roblox_username, app.application_status,
+      app.reviewer_discord_id, app.review_note, app.answers_json, app.submitted_at, app.updated_at
+      FROM agency_applications app LEFT JOIN agency_application_templates f ON f.id = app.form_id
+      WHERE app.agency_id = ? ORDER BY app.submitted_at DESC LIMIT 200`,
     args: [agencyId]
   });
-  return response({ ok: true, applications: result.rows });
+  const applications=[] as Array<Record<string,unknown>>;
+  let canReviewAtLeastOneForm=allowed;
+  const reviewableFormIds=new Set<string>();
+  if(!allowed){
+    const formIds=await db.execute({sql:"SELECT id FROM agency_application_templates WHERE agency_id=?",args:[agencyId]});
+    for(const form of formIds.rows)if(await hasApplicationFormReviewAccess(db,env,discordId,agencyId,String(form.id)))reviewableFormIds.add(String(form.id));
+    canReviewAtLeastOneForm=reviewableFormIds.size>0;
+  }
+  for(const raw of result.rows){
+    const row=raw as Record<string,unknown>;
+    if(allowed||reviewableFormIds.has(String(row.form_id??""))){const {review_guild_id:_guild,manager_roles_json:_roles,...application}=row;applications.push(application);}
+  }
+  if(!canReviewAtLeastOneForm)return response({ ok: false, error: "You do not have permission to review applications." }, 403);
+  return response({ ok: true, applications });
 }
 
 async function reviewApplication(request: Request, db: Db, env: GovernmentEnv, discordId: string, applicationId: string): Promise<Response> {
   const body = await readJson(request);
   if (!body) return response({ ok: false, error: "Invalid application review." }, 400);
   const lookup = await db.execute({
-    sql: "SELECT agency_id, applicant_discord_id, applicant_roblox_username, application_status FROM agency_applications WHERE id = ?",
+    sql: "SELECT agency_id, form_id, applicant_discord_id, applicant_roblox_username, application_status FROM agency_applications WHERE id = ?",
     args: [applicationId]
   });
   if (!lookup.rows.length) return response({ ok: false, error: "Application not found." }, 404);
   const agencyId = String(lookup.rows[0].agency_id);
   if (String(lookup.rows[0].applicant_discord_id) === discordId) return response({ ok: false, error: "Applicants cannot review their own applications." }, 403);
-  if (!(await ensureAgencyAccess(db, env, discordId, agencyId, "applications.review"))) return response({ ok: false, error: "You do not have permission to review this application." }, 403);
+  if (!(await hasApplicationFormReviewAccess(db, env, discordId, agencyId, String(lookup.rows[0].form_id??"")))) return response({ ok: false, error: "You do not have permission to review this application." }, 403);
   if (!["submitted", "under_review"].includes(String(lookup.rows[0].application_status))) return response({ ok: false, error: "This application has already received a final decision." }, 409);
   const status = String(body.status ?? "");
   if (!["under_review", "accepted", "rejected"].includes(status)) return response({ ok: false, error: "Invalid application status." }, 400);
@@ -740,14 +992,35 @@ async function reviewApplication(request: Request, db: Db, env: GovernmentEnv, d
     sql: "UPDATE agency_applications SET application_status = ?, reviewer_discord_id = ?, review_note = ?, updated_at = ? WHERE id = ?",
     args: [status, discordId, note, now(), applicationId]
   });
-  const discordLogged = await logAgencyDiscordEvent(db, env, agencyId, "application", "Application " + status.replaceAll("_", " "), [
+  const formRoute = await db.execute({ sql: "SELECT * FROM agency_application_templates WHERE id = ?", args: [String(lookup.rows[0].form_id ?? "")] });
+  let joinedDepartment=false,joinDepartmentRequested=false,discordRolesSynced: boolean|undefined;
+  if(status==="accepted"||status==="rejected"){
+    const form=formRoute.rows[0];
+    if(form){
+      joinDepartmentRequested=status==="accepted"&&Number(form.join_department_on_accept)===1;
+      const add=status==="accepted"?storedRoleIds(form.accepted_roles_json):storedRoleIds(form.denied_roles_json);
+      const remove=[...storedRoleIds(form.pending_roles_json),...storedRoleIds(status==="accepted"?form.accepted_removal_roles_json:form.denied_removal_roles_json),...storedRoleIds(form.remove_roles_on_submit_json)];
+      if(add.length||remove.length)discordRolesSynced=await updateDiscordMemberRoles(env,String(form.review_guild_id??""),String(lookup.rows[0].applicant_discord_id),add,remove);
+      if(joinDepartmentRequested)joinedDepartment=await joinAgencyAfterApplication(db,agencyId,String(lookup.rows[0].applicant_discord_id));
+    }
+  }
+  const reviewFields = [
     { name: "Applicant", value: String(lookup.rows[0].applicant_roblox_username || lookup.rows[0].applicant_discord_id) },
     { name: "Decision", value: status.replaceAll("_", " "), inline: true },
     { name: "Reviewed by", value: "<@" + discordId + ">", inline: true },
     { name: "Note", value: note || "No note provided" }
-  ], status === "accepted" ? 0x43b581 : status === "rejected" ? 0xe0565b : 0xe5b46d);
+  ];
+  let discordLogged = false;
+  const outcomeChannelId=status==="accepted"?String(formRoute.rows[0]?.accepted_channel_id??""):status==="rejected"?String(formRoute.rows[0]?.denied_channel_id??""):"";
+  const notificationChannelId=outcomeChannelId||String(formRoute.rows[0]?.review_channel_id??"");
+  if (notificationChannelId) {
+    const setup = await db.execute({ sql: "SELECT setup_status FROM discord_guild_setups WHERE guild_id = ?", args: [String(formRoute.rows[0].review_guild_id ?? "")] });
+    if (String(setup.rows[0]?.setup_status ?? "") === "active") discordLogged = await postDiscordFields(env, notificationChannelId, "Application " + status.replaceAll("_", " "), reviewFields, status === "accepted" ? 0x43b581 : status === "rejected" ? 0xe0565b : 0xe5b46d);
+  } else {
+    discordLogged = await logAgencyDiscordEvent(db, env, agencyId, "application", "Application " + status.replaceAll("_", " "), reviewFields, status === "accepted" ? 0x43b581 : status === "rejected" ? 0xe0565b : 0xe5b46d);
+  }
   if(!discordLogged)await audit(db, discordId, "application.reviewed", "application", applicationId, { agencyId, status });
-  return response({ ok: true, id: applicationId, status, discordLogged });
+  return response({ ok: true, id: applicationId, status, discordLogged,joinedDepartment,joinDepartmentRequested,...(discordRolesSynced===undefined?{}:{discordRolesSynced}) });
 }
 
 async function listPersonnel(request: Request, db: Db, env: GovernmentEnv, discordId: string, agencyId: string): Promise<Response> {
@@ -1163,7 +1436,7 @@ async function handleAuthenticated(
 ): Promise<Response | null> {
   if (pathname === "/api/v1/government/access" && request.method === "GET") {
     const mappedAgencyRanks = await syncVerifiedAgencyRanks(env, discordId).catch(() => 0);
-    return response({ ok: true, discordId, verified: true, platformAdmin: await hasPlatformAdminAccess(db, env, discordId), mappedAgencyRanks });
+    return response({ ok: true, discordId, verified: true, platformAdmin: await hasPlatformAdminAccess(db, env, discordId), platformOwner: isPlatformAdmin(env, discordId), mappedAgencyRanks });
   }
   if (pathname === "/api/v1/government/agencies" && request.method === "GET") return listAgencies(db, env, discordId);
   if (pathname === "/api/v1/government/agencies" && request.method === "POST") {
@@ -1183,10 +1456,14 @@ async function handleAuthenticated(
   if (match) return updateAgencyMember(request, db, env, discordId, match[1], match[2]);
   match = pathname.match(/^\/api\/v1\/government\/agencies\/([A-Za-z0-9_-]{1,80})\/members$/);
   if (match) return agencyMembers(request, db, env, discordId, match[1]);
+  match = pathname.match(/^\/api\/v1\/government\/agencies\/([A-Za-z0-9_-]{1,80})\/application-forms\/([A-Za-z0-9_-]{1,80})$/);
+  if (match) return applicationTemplate(request, db, env, discordId, match[1], match[2]);
+  match = pathname.match(/^\/api\/v1\/government\/agencies\/([A-Za-z0-9_-]{1,80})\/application-forms$/);
+  if (match) return applicationForms(request, db, env, discordId, match[1]);
   match = pathname.match(/^\/api\/v1\/government\/agencies\/([A-Za-z0-9_-]{1,80})\/application-form$/);
   if (match) return applicationForm(request, db, env, discordId, match[1]);
   match = pathname.match(/^\/api\/v1\/government\/agencies\/([A-Za-z0-9_-]{1,80})\/application-panel$/);
-  if (match && request.method === "POST") return publishApplicationPanel(db, env, discordId, match[1]);
+  if (match && request.method === "POST") return publishApplicationPanel(request, db, env, discordId, match[1]);
   match = pathname.match(/^\/api\/v1\/government\/agencies\/([A-Za-z0-9_-]{1,80})\/applications$/);
   if (match && request.method === "POST") return submitApplication(request, db, env, discordId, match[1]);
   match = pathname.match(/^\/api\/v1\/government\/personnel\/records\/([A-Za-z0-9_-]{1,80})\/appeal$/);
