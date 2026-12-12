@@ -14,27 +14,6 @@ async function pageFetch(path, timeoutMs = 8000) {
   }
 }
 
-function setServiceStatus(online, message) {
-  const dot = document.getElementById("status-dot");
-  const copy = document.getElementById("status-copy");
-  if (!dot || !copy) return;
-  dot.classList.toggle("online", online);
-  dot.classList.toggle("offline", !online);
-  copy.textContent = message;
-}
-
-async function checkServiceStatus() {
-  try {
-    const response = await pageFetch("/health", 5000);
-    if (!response.ok) throw new Error("Service check failed.");
-    const payload = await response.json();
-    if (!payload.ok) throw new Error("Service check failed.");
-    setServiceStatus(true, "Service online · Updated just now");
-  } catch {
-    setServiceStatus(false, "Service status is temporarily unavailable");
-  }
-}
-
 const departmentCategories = {
   law_enforcement: "Law Enforcement",
   fire_rescue: "Fire & Rescue",
@@ -121,15 +100,8 @@ async function loadDepartments() {
   }
 }
 
-checkServiceStatus();
 loadDepartments();
-window.addEventListener("focus", () => {
-  checkServiceStatus();
-  loadDepartments();
-});
+window.addEventListener("focus", loadDepartments);
 window.setInterval(() => {
   if (!document.hidden) loadDepartments();
-}, 60000);
-window.setInterval(() => {
-  if (!document.hidden) checkServiceStatus();
 }, 60000);
