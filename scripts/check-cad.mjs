@@ -17,7 +17,6 @@ const required = [
   'data-view="calls"',
   '/api/v1/erlc/live',
   '/api/v1/map-image',
-  'OFFICIAL ER:LC MAP',
   'nextRefreshAt:0',
   'function parseRetryAfter(response,payload)',
   'if(!document.hidden&&Date.now()>=state.nextRefreshAt)refresh();',
@@ -26,7 +25,7 @@ const required = [
   'setInterval(()=>{if(!document.hidden)checkCadAccess();},120000)',
   'document.addEventListener("visibilitychange"',
   'function bindMap(',
-  'target.onwheel=e=>',
+  'target.addEventListener("wheel",e=>',
   '/api/v1/cad/incidents',
   'Close incident',
   'postalCode',
@@ -39,8 +38,14 @@ const required = [
   'ERLC_API_COORDINATE_SCALE = 5.5',
   'ERLC_MAP_X_OFFSET = 125.9',
   'ERLC_MAP_Z_OFFSET = 126.9',
-  'target.ondragstart=e=>{e.preventDefault();return false;}',
-  'e.preventDefault();dragging=true',
+  'target.addEventListener("dragstart",e=>{e.preventDefault();return false;},true)',
+  'target.addEventListener("pointerdown",e=>',
+  'target.addEventListener("pointermove",e=>',
+  'target.setPointerCapture(e.pointerId)',
+  'function setCameraZoom(nextZoom,anchorX=0.5,anchorY=0.5)',
+  'function applyMapTransform(target)',
+  'data-map-action="in"',
+  'img.draggable=false',
   'loadMap();refresh();'
 ];
 const forbidden = [
@@ -54,7 +59,11 @@ const forbidden = [
   'illustrative',
   'sample records',
   'Georgia State Patrol',
-  'Atlanta Police'
+  'Atlanta Police',
+  'OFFICIAL ER:LC MAP',
+  '5355×5355 OFFICIAL MAP',
+  'Connected to the GSRP ER:LC private server API',
+  'Player and emergency-call positions from ER:LC'
 ];
 const missing = required.filter(value => !html.includes(value));
 if (!api.includes("https://api.erlc.gg/maps/snow_postals.png")) missing.push("API uses official snow_postals.png");
