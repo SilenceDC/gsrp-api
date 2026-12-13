@@ -591,6 +591,7 @@ async function officialMapImages(): Promise<Response> {
 const CAD_BACKUP_TYPES = new Set([
   "Police", "Fire / Rescue", "EMS", "SWAT", "Air support", "Multiple departments", "Other"
 ]);
+const CAD_INCIDENT_TYPES = new Set(["General", "Traffic Stop"]);
 
 async function openCadDatabase(request: Request, env: Env): Promise<
   { ok: true; discordId: string; db: ReturnType<typeof createClient> } |
@@ -612,11 +613,12 @@ async function openCadDatabase(request: Request, env: Env): Promise<
       db.close();
       return { ok: false, response: json({ ok: false, error: "Verify your Roblox account before accessing shared CAD incidents." }, 403) };
     }
-    const schemaReady = await env.VERIFY_SESSIONS.get("cad-incidents-location-v2");
+    const schemaReady = await env.VERIFY_SESSIONS.get("cad-incidents-location-v3");
     if (!schemaReady) {
       await db.execute(`CREATE TABLE IF NOT EXISTS cad_incidents (
         id TEXT PRIMARY KEY,
         title TEXT NOT NULL,
+        incident_type TEXT NOT NULL DEFAULT 'General',
         priority TEXT NOT NULL CHECK (priority IN ('low', 'medium', 'high')),
         backup_required INTEGER NOT NULL DEFAULT 0,
         backup_type TEXT NOT NULL,
@@ -634,11 +636,11 @@ async function openCadDatabase(request: Request, env: Env): Promise<
       )`);
       const columns = await db.execute("PRAGMA table_info(cad_incidents)");
       const names = new Set(columns.rows.map(row => String(row.name)));
-      for (const [name, type] of [["postal_code", "TEXT"], ["street_name", "TEXT"], ["coordinate_x", "REAL"], ["coordinate_z", "REAL"]] as const) {
+      for (const [name, type] of [["incident_type", "TEXT NOT NULL DEFAULT 'General'"], ["postal_code", "TEXT"], ["street_name", "TEXT"], ["coordinate_x", "REAL"], ["coordinate_z", "REAL"]] as const) {
         if (!names.has(name)) await db.execute(`ALTER TABLE cad_incidents ADD COLUMN ${name} ${type}`);
       }
       await db.execute("CREATE INDEX IF NOT EXISTS idx_cad_incidents_status_created ON cad_incidents(status, created_at DESC)");
-      await env.VERIFY_SESSIONS.put("cad-incidents-location-v2", "ready");
+      await env.VERIFY_SESSIONS.put("cad-incidents-location-v3", "ready");
     }
     return { ok: true, discordId, db };
   } catch (error) {
@@ -651,6 +653,7 @@ function incidentFromRow(row: Record<string, unknown>) {
   return {
     id: String(row.id),
     title: String(row.title),
+    incidentType: String(row.incident_type ?? "General"),
     priority: String(row.priority),
     backup: Number(row.backup_required) === 1,
     backupType: String(row.backup_type),
@@ -673,7 +676,7 @@ async function cadIncidents(request: Request, env: Env): Promise<Response> {
   try {
     if (request.method === "GET") {
       const result = await db.execute(
-        "SELECT id, title, priority, backup_required, backup_type, details, map_x, map_y, postal_code, street_name, coordinate_x, coordinate_z, status, created_at FROM cad_incidents ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, created_at DESC LIMIT 200"
+        "SELECT id, title, incident_type, priority, backup_required, backup_type, details, map_x, map_y, postal_code, street_name, coordinate_x, coordinate_z, status, created_at FROM cad_incidents ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, created_at DESC LIMIT 200"
       );
       return json({ ok: true, incidents: result.rows.map((row) => incidentFromRow(row as Record<string, unknown>)) });
     }
@@ -681,6 +684,7 @@ async function cadIncidents(request: Request, env: Env): Promise<Response> {
     if (request.method === "POST") {
       let body: {
         title?: string;
+        incidentType?: string;
         priority?: string;
         backup?: boolean;
         backupType?: string;
@@ -696,6 +700,7 @@ async function cadIncidents(request: Request, env: Env): Promise<Response> {
       catch { return json({ ok: false, error: "Invalid incident data." }, 400); }
 
       const title = String(body.title ?? "").trim();
+      const incidentType = String(body.incidentType ?? "General");
       const priority = String(body.priority ?? "medium").toLowerCase();
       const backup = body.backup === true;
       const backupType = String(body.backupType ?? "Police");
@@ -707,26 +712,28 @@ async function cadIncidents(request: Request, env: Env): Promise<Response> {
       const coordinateX = body.coordinateX === undefined ? null : Number(body.coordinateX);
       const coordinateZ = body.coordinateZ === undefined ? null : Number(body.coordinateZ);
       if (!title || title.length > 90) return json({ ok: false, error: "Incident title must be between 1 and 90 characters." }, 400);
+      if (!CAD_INCIDENT_TYPES.has(incidentType)) return json({ ok: false, error: "Choose a valid incident type." }, 400);
       if (!["low", "medium", "high"].includes(priority)) return json({ ok: false, error: "Choose a valid incident priority." }, 400);
       if (!CAD_BACKUP_TYPES.has(backupType)) return json({ ok: false, error: "Choose a valid backup type." }, 400);
-      if (details.length > 180) return json({ ok: false, error: "Incident details must be 180 characters or fewer." }, 400);
-      if (!postalCode && !streetName) return json({ ok: false, error: "Enter a postal code or street name for the incident location." }, 400);
+      if (details.length > 1000) return json({ ok: false, error: "Incident notes must be 1000 characters or fewer." }, 400);
+      const hasWorldLocation = Number.isFinite(coordinateX) && Number.isFinite(coordinateZ);
+      if (!postalCode && !streetName && !hasWorldLocation) return json({ ok: false, error: "Add a postal code, street name, or map location for the incident." }, 400);
       if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 100 || y < 0 || y > 100) {
         return json({ ok: false, error: "Incident map position is invalid." }, 400);
       }
-      if (body.coordinateX !== undefined && !Number.isFinite(coordinateX) || body.coordinateZ !== undefined && !Number.isFinite(coordinateZ)) {
+      if ((body.coordinateX === undefined) !== (body.coordinateZ === undefined) || (body.coordinateX !== undefined && !Number.isFinite(coordinateX)) || (body.coordinateZ !== undefined && !Number.isFinite(coordinateZ))) {
         return json({ ok: false, error: "Incident world coordinates must be finite numbers." }, 400);
       }
 
       const id = crypto.randomUUID();
       const createdAt = new Date().toISOString();
       await db.execute({
-        sql: "INSERT INTO cad_incidents (id, title, priority, backup_required, backup_type, details, map_x, map_y, postal_code, street_name, coordinate_x, coordinate_z, status, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)",
-        args: [id, title, priority, backup ? 1 : 0, backupType, details, x, y, postalCode || null, streetName || null, coordinateX, coordinateZ, discordId, createdAt, createdAt]
+        sql: "INSERT INTO cad_incidents (id, title, incident_type, priority, backup_required, backup_type, details, map_x, map_y, postal_code, street_name, coordinate_x, coordinate_z, status, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)",
+        args: [id, title, incidentType, priority, backup ? 1 : 0, backupType, details, x, y, postalCode || null, streetName || null, coordinateX, coordinateZ, discordId, createdAt, createdAt]
       });
       return json({
         ok: true,
-        incident: { id, title, priority, backup, backupType, details, x, y, postalCode, streetName, coordinateX, coordinateZ, status: "open", createdAt }
+        incident: { id, title, incidentType, priority, backup, backupType, details, x, y, postalCode, streetName, coordinateX, coordinateZ, status: "open", createdAt }
       }, 201);
     }
 
@@ -755,6 +762,64 @@ async function updateCadIncident(request: Request, env: Env, incidentId: string)
   } catch (error) {
     return json({ ok: false, error: error instanceof Error ? error.message : "Could not update incident." }, 500);
   } finally { db.close(); }
+}
+
+
+const CAD_UNIT_STATUS_KEY = "cad-unit-statuses-v1";
+const CAD_UNIT_STATUSES = new Set(["available", "busy", "off-duty"]);
+
+async function cadUnitStatus(request: Request, env: Env): Promise<Response> {
+  const discordId = await readSession(request, env);
+  if (!discordId) return json({ ok: false, error: "Sign in with Discord to update your CAD status." }, 401);
+
+  const readStatuses = async () => {
+    try {
+      const raw = await env.VERIFY_SESSIONS.get(CAD_UNIT_STATUS_KEY);
+      const value = raw ? JSON.parse(raw) as Record<string, { status?: string; updatedAt?: string }> : {};
+      const cutoff = Date.now() - 14 * 24 * 60 * 60 * 1000;
+      return Object.fromEntries(Object.entries(value).filter(([, item]) =>
+        item && CAD_UNIT_STATUSES.has(String(item.status)) &&
+        Number.isFinite(Date.parse(String(item.updatedAt || ""))) &&
+        Date.parse(String(item.updatedAt)) >= cutoff
+      ));
+    } catch { return {}; }
+  };
+
+  if (request.method === "GET") return json({ ok: true, statuses: await readStatuses() });
+  if (request.method !== "POST") return json({ ok: false, error: "Method not allowed." }, 405);
+
+  let body: { status?: string };
+  try { body = await request.json() as { status?: string }; }
+  catch { return json({ ok: false, error: "Invalid CAD status update." }, 400); }
+  const status = String(body.status || "");
+  if (!CAD_UNIT_STATUSES.has(status)) return json({ ok: false, error: "Choose Available, Busy, or Off duty." }, 400);
+  if (!env.TURSO_DATABASE_URL || !env.TURSO_AUTH_TOKEN) {
+    return json({ ok: false, error: "Roblox verification storage is not configured." }, 503);
+  }
+
+  const db = createClient({ url: env.TURSO_DATABASE_URL, authToken: env.TURSO_AUTH_TOKEN });
+  let robloxUserId = "";
+  try {
+    const account = await db.execute({
+      sql: "SELECT roblox_user_id FROM verified_accounts WHERE discord_id = ? LIMIT 1",
+      args: [discordId]
+    });
+    if (!account.rows.length) return json({ ok: false, error: "Verify your Roblox account before setting a CAD status." }, 403);
+    robloxUserId = String(account.rows[0].roblox_user_id || "");
+    if (!robloxUserId) return json({ ok: false, error: "Your verified Roblox account does not have a user ID." }, 409);
+  } catch {
+    return json({ ok: false, error: "Could not verify your Roblox account for this status update." }, 503);
+  } finally { db.close(); }
+
+  const statuses = await readStatuses();
+  const updatedAt = new Date().toISOString();
+  statuses[robloxUserId] = { status, updatedAt };
+  try {
+    await env.VERIFY_SESSIONS.put(CAD_UNIT_STATUS_KEY, JSON.stringify(statuses), { expirationTtl: 60 * 24 * 60 * 60 });
+  } catch {
+    return json({ ok: false, error: "Could not save your CAD status right now." }, 503);
+  }
+  return json({ ok: true, status, updatedAt, statuses });
 }
 
 async function databaseStatus(env: Env): Promise<{
@@ -843,6 +908,9 @@ export default {
     const governmentResponse = await handleGovernmentApi(request, env, discordId);
     if (governmentResponse) return governmentResponse;
 
+    if ((request.method === "GET" || request.method === "POST") && url.pathname === "/api/v1/cad/unit-status") {
+      return cadUnitStatus(request, env);
+    }
     if (request.method === "GET" && url.pathname === "/api/v1/cad/access") {
       const access = await openCadDatabase(request, env);
       if (!access.ok) return access.response;
