@@ -37,6 +37,7 @@ const required = [
   'data-duty-status="busy"',
   'data-duty-status="off-duty"',
   'id="quick-traffic-stop"',
+  '$("server-name").textContent="Georgia State Roleplay";',
   'async function saveDutyStatus(status)',
   'id="close-incident"',
   'ERLC_MAP_PIXELS = 5355',
@@ -69,7 +70,8 @@ const forbidden = [
   'OFFICIAL ER:LC MAP',
   '5355×5355 OFFICIAL MAP',
   'Connected to the GSRP ER:LC private server API',
-  'Player and emergency-call positions from ER:LC'
+  'Player and emergency-call positions from ER:LC',
+  'class="map-legend"'
 ];
 const missing = required.filter(value => !html.includes(value));
 if (!api.includes("https://api.erlc.gg/maps/snow_postals.png")) missing.push("API uses official snow_postals.png");
