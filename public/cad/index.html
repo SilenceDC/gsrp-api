@@ -143,13 +143,18 @@ body{background:#080b10}
 .duty-label{padding:0 5px;color:#8da2ba;font-size:9px;font-weight:800;white-space:nowrap}
 .duty-controls button{border:1px solid transparent;border-radius:6px;padding:6px 8px;background:transparent;color:#9eafc2;font-size:9px;font-weight:800;white-space:nowrap}
 .duty-controls button:hover{background:#132238;color:#e8f3ff}
-.duty-controls button[aria-pressed=true]{background:#15385f;border-color:#2d70b3;color:#d8ecff}
-.duty-controls button[data-duty-status=busy][aria-pressed=true]{background:#554019;border-color:#967230;color:#ffe1a0}
-.duty-controls button[data-duty-status=off-duty][aria-pressed=true]{background:#303845;border-color:#526071;color:#e0e7ef}
+.duty-controls button[aria-pressed=true]{background:#172231;border-color:#3b536d;color:#f3f7fc}
+.duty-controls button[data-duty-status=available][aria-pressed=true]{background:#164a2b;border-color:#24a148;color:#b9f4c8}
+.duty-controls button[data-duty-status=unavailable][aria-pressed=true]{background:#5b2028;border-color:#dc3545;color:#ffd2d7}
+.duty-controls button[data-duty-status=busy][aria-pressed=true]{background:#5a4918;border-color:#d6b629;color:#fff0a8}
+.duty-controls button[data-duty-status=enroute][aria-pressed=true]{background:#173d69;border-color:#428bdb;color:#cfe5ff}
+.duty-controls button[data-duty-status=on-scene][aria-pressed=true]{background:#45266b;border-color:#9b6bd3;color:#eedcff}
 .duty-badge{display:inline-flex;align-items:center;border:1px solid #2d3e53;border-radius:20px;padding:3px 7px;background:#101b29;color:#aab8ca;font-size:8px;font-weight:800;white-space:nowrap}
-.duty-badge.available{background:#102b48;border-color:#2e659b;color:#9dceff}
-.duty-badge.busy{background:#3a2d19;border-color:#765b2d;color:#f2cc82}
-.duty-badge.off-duty{background:#232a33;border-color:#414c5a;color:#c5cfda}
+.duty-badge.available{background:#123a23;border-color:#218a3d;color:#a8efb9}
+.duty-badge.unavailable{background:#451a20;border-color:#bd2f3d;color:#ffc0c6}
+.duty-badge.busy{background:#453912;border-color:#b89a20;color:#f9e48b}
+.duty-badge.enroute{background:#142f50;border-color:#3478c0;color:#b7d9ff}
+.duty-badge.on-scene{background:#362051;border-color:#8256b8;color:#dec6ff}
 .incident-badge.incident-type{background:#102b48;border:1px solid #2e659b;color:#a7d2ff}
 @media(max-width:700px){.topbar{height:auto;min-height:58px;padding:8px 12px}.top-actions{gap:6px;flex-wrap:wrap;justify-content:flex-end}.duty-label{display:none}.duty-controls button{padding:5px 6px;font-size:8px}}
 </style>
@@ -169,7 +174,7 @@ body{background:#080b10}
  </nav></div>
 </aside>
 <main>
-<header class="topbar"><div class="crumb">Georgia State Roleplay <span style="color:#536b85"> / </span><b id="crumb-current">Overview</b></div><div class="top-actions"><div class="duty-controls" id="duty-controls" hidden aria-label="My CAD duty status"><span class="duty-label">My status</span><button type="button" data-duty-status="available" aria-pressed="false">Available</button><button type="button" data-duty-status="busy" aria-pressed="false">Busy</button><button type="button" data-duty-status="off-duty" aria-pressed="false">Off duty</button></div><span class="cad-access-label" id="cad-access-label"></span><a class="cad-auth" id="cad-auth" href="/auth/discord?next=%2Fcad%2F">Sign in with Discord</a><div class="connection" id="connection"><i class="live-dot"></i><span id="connection-label">CONNECTING</span></div></div></header>
+<header class="topbar"><div class="crumb">Georgia State Roleplay <span style="color:#536b85"> / </span><b id="crumb-current">Overview</b></div><div class="top-actions"><div class="duty-controls" id="duty-controls" hidden aria-label="My CAD duty status"><span class="duty-label">My status</span><button type="button" data-duty-status="available" aria-pressed="false">Available</button><button type="button" data-duty-status="unavailable" aria-pressed="false">Unavailable</button><button type="button" data-duty-status="busy" aria-pressed="false">Busy</button><button type="button" data-duty-status="enroute" aria-pressed="false">Enroute</button><button type="button" data-duty-status="on-scene" aria-pressed="false">On-scene</button></div><span class="cad-access-label" id="cad-access-label"></span><a class="cad-auth" id="cad-auth" href="/auth/discord?next=%2Fcad%2F">Sign in with Discord</a><div class="connection" id="connection"><i class="live-dot"></i><span id="connection-label">CONNECTING</span></div></div></header>
 <div class="content">
  <div class="page-heading"><div><div class="eyebrow">GSRP CAD · OPERATIONS</div><h1 id="page-title">Command</h1><p id="page-description">Live calls, units, and shared incidents.</p></div><div class="ops-actions"><input class="search" id="search" placeholder="Search units and calls…" autocomplete="off"><button type="button" class="ops-button quiet" id="quick-traffic-stop">＋ Traffic stop</button><button type="button" class="ops-button" id="quick-dispatch">＋ New dispatch</button></div></div>
  <section class="section-view active" id="view-overview">
@@ -490,15 +495,15 @@ function callName(call){return call.Description||call.PositionDescriptor||("Emer
 function renderCalls(){const calls=visibleCalls();$("call-count").textContent=String(state.calls.length);$("calls-count").textContent=String(state.calls.length);const html=calls.length?calls.map(c=>'<div class="list-item"><div><strong>'+esc("Call "+(c.CallNumber??"—")+" • "+callName(c))+'</strong><small>'+esc(c.Team||"Emergency")+" • "+esc(c.PositionDescriptor||"Location unavailable")+'</small></div><div class="list-meta">'+esc(c.StartedAt?new Date(Number(c.StartedAt)*1000).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}):"Active")+'</div></div>').join(""):'<div class="empty">No active emergency calls.</div>';$("overview-calls").innerHTML=html;$("calls-list").innerHTML=html;}
 function currentDutyStatus(player){
  const item=state.unitStatuses[parsePlayerId(player)];
- if(!item||!["available","busy","off-duty"].includes(item.status))return "";
+ if(!item||!["available","unavailable","busy","enroute","on-scene"].includes(item.status))return "unavailable";
  const updated=Date.parse(String(item.updatedAt||""));
- if(!Number.isFinite(updated)||Date.now()-updated>14*24*60*60*1000)return "";
+ if(!Number.isFinite(updated)||Date.now()-updated>14*24*60*60*1000)return "unavailable";
  return item.status;
 }
 function dutyBadgeMarkup(player){
  const status=currentDutyStatus(player);
- const label=status==="available"?"Available":status==="busy"?"Busy":status==="off-duty"?"Off duty":"On ER:LC";
- return '<span class="duty-badge '+(status||"online")+'">'+label+'</span>';
+ const labels={available:"Available",unavailable:"Unavailable",busy:"Busy",enroute:"Enroute","on-scene":"On-scene"};
+ return '<span class="duty-badge '+status+'">'+labels[status]+'</span>';
 }
 function renderPlayers(){
  const players=visiblePlayers();$("player-count").textContent=String(state.players.length);$("map-player-count").textContent=state.players.filter(playerPosition).length+" players plotted";
@@ -617,7 +622,7 @@ async function loadDutyStatuses(){
   const response=await fetchRead("/api/v1/cad/unit-status",{headers:{accept:"application/json"},cache:"no-store"},1);
   const payload=await response.json();if(!response.ok||!payload.ok)return;
   state.unitStatuses=payload.statuses||{};
-  state.dutyStatus=state.unitStatuses[state.myRobloxId]?.status||"off-duty";
+  state.dutyStatus=state.unitStatuses[state.myRobloxId]?.status||"unavailable";
   document.querySelectorAll("[data-duty-status]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.dutyStatus===state.dutyStatus)));
   renderPlayers();
  }catch{}
