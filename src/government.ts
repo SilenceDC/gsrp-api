@@ -603,9 +603,11 @@ async function agencyMembers(request: Request, db: Db, env: GovernmentEnv, disco
     }
     if (!allowed) return response({ ok: false, error: "You do not have permission to view this agency's members." }, 403);
     const result = await db.execute({
-      sql: `SELECT am.id, am.user_id, substr(am.user_id, 9) AS discord_id, am.callsign, am.badge_number, am.membership_status, am.joined_at, am.created_at,
+      sql: `SELECT am.id, am.user_id, substr(am.user_id, 9) AS discord_id, va.roblox_username, am.callsign, am.badge_number, am.membership_status, am.joined_at, am.created_at,
         ar.id AS role_id, ar.role_key, ar.name AS role_name, ar.permission_level AS role_level
-        FROM agency_memberships am LEFT JOIN agency_roles ar ON ar.id = am.agency_role_id
+        FROM agency_memberships am
+        LEFT JOIN verified_accounts va ON va.discord_id = substr(am.user_id, 9)
+        LEFT JOIN agency_roles ar ON ar.id = am.agency_role_id
         WHERE am.agency_id = ? ORDER BY am.created_at`,
       args: [agencyId]
     });
@@ -1498,11 +1500,12 @@ async function handleAuthenticated(
       return response({ ok: false, error: "Type the confirmation phrase exactly to clear test data." }, 400);
     }
     const cadTable = await db.execute({ sql: "SELECT name FROM sqlite_master WHERE type='table' AND name='cad_incidents'" });
-    const incidentCount = cadTable.rows.length
-      ? await db.execute({ sql: "SELECT COUNT(*) AS count FROM cad_incidents WHERE incident_type = 'Traffic Stop' COLLATE NOCASE" })
-      : { rows: [{ count: 0 }] };
+    let trafficIncidents = 0;
+    if (cadTable.rows.length) {
+      const incidentCount = await db.execute({ sql: "SELECT COUNT(*) AS count FROM cad_incidents WHERE incident_type = 'Traffic Stop' COLLATE NOCASE" });
+      trafficIncidents = Number(incidentCount.rows[0]?.count ?? 0);
+    }
     const documentCount = await db.execute({ sql: "SELECT COUNT(*) AS count FROM government_documents" });
-    const trafficIncidents = Number(incidentCount.rows[0]?.count ?? 0);
     const documents = Number(documentCount.rows[0]?.count ?? 0);
     const statements = [];
     if (cadTable.rows.length) statements.push({ sql: "DELETE FROM cad_incidents WHERE incident_type = 'Traffic Stop' COLLATE NOCASE" });
