@@ -766,7 +766,7 @@ async function updateCadIncident(request: Request, env: Env, incidentId: string)
 
 
 const CAD_UNIT_STATUS_KEY = "cad-unit-statuses-v1";
-const CAD_UNIT_STATUSES = new Set(["available", "busy", "off-duty"]);
+const CAD_UNIT_STATUSES = new Set(["available", "unavailable", "busy", "enroute", "on-scene"]);
 
 async function cadUnitStatus(request: Request, env: Env): Promise<Response> {
   const discordId = await readSession(request, env);
@@ -792,7 +792,7 @@ async function cadUnitStatus(request: Request, env: Env): Promise<Response> {
   try { body = await request.json() as { status?: string }; }
   catch { return json({ ok: false, error: "Invalid CAD status update." }, 400); }
   const status = String(body.status || "");
-  if (!CAD_UNIT_STATUSES.has(status)) return json({ ok: false, error: "Choose Available, Busy, or Off duty." }, 400);
+  if (!CAD_UNIT_STATUSES.has(status)) return json({ ok: false, error: "Choose Available, Unavailable, Busy, Enroute, or On-scene." }, 400);
   if (!env.TURSO_DATABASE_URL || !env.TURSO_AUTH_TOKEN) {
     return json({ ok: false, error: "Roblox verification storage is not configured." }, 503);
   }
