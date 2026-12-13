@@ -1165,13 +1165,13 @@ async function openDocument(id) {
 
 function markdownInline(value) {
   return esc(value)
-    .replace(/\\*\\*(.+?)\\*\\*/g, "<strong>$1</strong>")
-    .replace(/\\*(.+?)\\*/g, "<em>$1</em>")
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/\*(.+?)\*/g, "<em>$1</em>")
     .replace(/_(.+?)_/g, "<em>$1</em>");
 }
 
 function documentMarkdownHtml(markdown) {
-  const lines = String(markdown || "").replace(/\\r/g, "").split("\\n");
+  const lines = String(markdown || "").replace(/\r/g, "").split("\n");
   const output = [];
   let listType = "";
   let section = 0;
@@ -1183,7 +1183,7 @@ function documentMarkdownHtml(markdown) {
     const line = rawLine.trimEnd();
     if (!line.trim()) { closeList(); continue; }
     if (/^---+$/.test(line)) { closeList(); output.push("<hr>"); continue; }
-    const heading = line.match(/^(#{1,3})\\s+(.+)$/);
+    const heading = line.match(/^(#{1,3})\s+(.+)$/);
     if (heading) {
       closeList();
       section += 1;
@@ -1191,8 +1191,8 @@ function documentMarkdownHtml(markdown) {
       output.push("<h" + level + ' id="document-section-' + section + '">' + markdownInline(heading[2]) + "</h" + level + ">");
       continue;
     }
-    const bullet = line.match(/^\\s*[-*]\\s+(.+)$/);
-    const number = line.match(/^\\s*\\d+[.)]\\s+(.+)$/);
+    const bullet = line.match(/^\s*[-*]\s+(.+)$/);
+    const number = line.match(/^\s*\d+[.)]\s+(.+)$/);
     if (bullet || number) {
       const type = bullet ? "ul" : "ol";
       if (listType && listType !== type) closeList();
@@ -1201,11 +1201,11 @@ function documentMarkdownHtml(markdown) {
       continue;
     }
     closeList();
-    const quote = line.match(/^>\\s?(.*)$/);
+    const quote = line.match(/^>\s?(.*)$/);
     output.push(quote ? "<blockquote>" + markdownInline(quote[1]) + "</blockquote>" : "<p>" + markdownInline(line) + "</p>");
   }
   closeList();
-  return output.join("\\n") || '<p class="muted">Nothing to preview yet.</p>';
+  return output.join("\n") || '<p class="muted">Nothing to preview yet.</p>';
 }
 
 function updateDocumentPreview() {
@@ -1218,7 +1218,7 @@ function updateDocumentPreview() {
   editor.classList.toggle("hidden", documentPreviewMode);
   preview.classList.toggle("hidden", !documentPreviewMode);
   toggle.textContent = documentPreviewMode ? "Edit" : "Preview";
-  const headings = [...content.matchAll(/^#{1,3}\\s+(.+)$/gm)].map(match => match[1]);
+  const headings = [...content.matchAll(/^#{1,3}\s+(.+)$/gm)].map(match => match[1]);
   const outline = $("editor-outline");
   if (outline) {
     outline.innerHTML = headings.length
@@ -1253,22 +1253,22 @@ function applyDocumentFormat(format) {
     selectEnd = selectStart + text.length;
   } else if (format === "heading") {
     const text = selected || "Section heading";
-    replacement = text.split("\\n").map(line => "## " + line).join("\\n");
+    replacement = text.split("\n").map(line => "## " + line).join("\n");
     selectStart = start;
     selectEnd = start + replacement.length;
   } else if (format === "subdocument") {
     const title = selected.trim() || "New subdocument";
-    replacement = "\\n\\n## " + title + "\\n\\n";
+    replacement = "\n\n## " + title + "\n\n";
     selectStart = start + replacement.length;
     selectEnd = selectStart;
   } else if (format === "bullet" || format === "number" || format === "quote") {
     const prefix = format === "bullet" ? "- " : format === "number" ? "1. " : "> ";
-    const lines = (selected || "List item").split("\\n");
-    replacement = lines.map(line => prefix + line).join("\\n");
+    const lines = (selected || "List item").split("\n");
+    replacement = lines.map(line => prefix + line).join("\n");
     selectStart = start;
     selectEnd = start + replacement.length;
   } else if (format === "divider") {
-    replacement = (selected ? selected + "\\n\\n" : "") + "---\\n\\n";
+    replacement = (selected ? selected + "\n\n" : "") + "---\n\n";
     selectStart = start + replacement.length;
     selectEnd = selectStart;
   }
