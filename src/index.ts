@@ -73,10 +73,18 @@ function randomToken(bytes = 24): string {
 
 async function beginDiscordLogin(request: Request, env: Env): Promise<Response> {
   if (!env.DISCORD_CLIENT_ID || !env.DISCORD_REDIRECT_URI) return json({ ok: false, error: "Discord website login is not configured." }, 503);
-  const requestedNext = new URL(request.url).searchParams.get("next") || "/verify/";
+  const requestUrl = new URL(request.url);
+  const requestedNext = requestUrl.searchParams.get("next") || "/verify/";
   const next = requestedNext.startsWith("/") && !requestedNext.startsWith("//") ? requestedNext : "/verify/";
+  const isDesktop = requestUrl.searchParams.get("desktop") === "1";
+  const desktopState = requestUrl.searchParams.get("desktop_state") || "";
+  const codeChallenge = requestUrl.searchParams.get("code_challenge") || "";
+  if (isDesktop && (!/^[A-Za-z0-9_-]{43,128}$/.test(desktopState) || !/^[A-Za-z0-9_-]{43}$/.test(codeChallenge))) {
+    return json({ ok: false, error: "Desktop sign-in request is invalid." }, 400);
+  }
   const state = randomToken();
-  await env.VERIFY_SESSIONS.put(`oauth-state:${state}`, JSON.stringify({ next }), { expirationTtl: 600 });
+  const savedState = isDesktop ? { next, desktopState, codeChallenge } : { next };
+  await env.VERIFY_SESSIONS.put(`oauth-state:${state}`, JSON.stringify(savedState), { expirationTtl: 600 });
   const params = new URLSearchParams({
     client_id: env.DISCORD_CLIENT_ID,
     redirect_uri: env.DISCORD_REDIRECT_URI,
@@ -99,8 +107,9 @@ async function completeDiscordLogin(request: Request, env: Env): Promise<Respons
   if (!stateValue) return json({ ok: false, error: "Login state expired. Please try again." }, 400);
   await env.VERIFY_SESSIONS.delete(stateKey);
   let returnTo = "/verify/";
+  let savedState: { next?: string; desktopState?: string; codeChallenge?: string } = {};
   try {
-    const savedState = JSON.parse(stateValue) as { next?: string };
+    savedState = JSON.parse(stateValue) as { next?: string; desktopState?: string; codeChallenge?: string };
     if (savedState.next?.startsWith("/") && !savedState.next.startsWith("//")) returnTo = savedState.next;
   } catch { /* Older verification login states default to /verify/. */ }
   const tokenResponse = await fetch("https://discord.com/api/v10/oauth2/token", {
@@ -123,6 +132,18 @@ async function completeDiscordLogin(request: Request, env: Env): Promise<Respons
   if (!userResponse.ok) return json({ ok: false, error: "Could not read your Discord account." }, 502);
   const user = await userResponse.json() as { id?: string };
   if (!user.id) return json({ ok: false, error: "Discord account ID was missing." }, 502);
+  if (savedState.desktopState && savedState.codeChallenge) {
+    const oneTimeCode = randomToken(32);
+    await env.VERIFY_SESSIONS.put(
+      `desktop-auth-code:${oneTimeCode}`,
+      JSON.stringify({ discordId: user.id, codeChallenge: savedState.codeChallenge }),
+      { expirationTtl: 120 }
+    );
+    const appCallback = new URL("gsrp://auth");
+    appCallback.searchParams.set("code", oneTimeCode);
+    appCallback.searchParams.set("state", savedState.desktopState);
+    return Response.redirect(appCallback.toString(), 302);
+  }
   const payload = JSON.stringify({ discordId: user.id, expiresAt: Date.now() + 86400000 });
   const signed = await signSession(payload, env.SESSION_SECRET);
   return new Response(null, {
@@ -133,6 +154,50 @@ async function completeDiscordLogin(request: Request, env: Env): Promise<Respons
       "cache-control": "no-store"
     }
   });
+}
+
+async function exchangeDesktopAuth(request: Request, env: Env): Promise<Response> {
+  if (request.method !== "POST") return json({ ok: false, error: "Method not allowed." }, 405);
+  if (!env.SESSION_SECRET) return json({ ok: false, error: "Desktop sign-in is not configured." }, 503);
+
+  let body: { code?: string; verifier?: string };
+  try { body = await request.json() as { code?: string; verifier?: string }; }
+  catch { return json({ ok: false, error: "Invalid desktop sign-in request." }, 400); }
+
+  const code = String(body.code || "");
+  const verifier = String(body.verifier || "");
+  if (!/^[A-Za-z0-9_-]{43}$/.test(code) || !/^[A-Za-z0-9_-]{43,128}$/.test(verifier)) {
+    return json({ ok: false, error: "Desktop sign-in code is invalid or expired." }, 400);
+  }
+
+  const codeKey = `desktop-auth-code:${code}`;
+  let raw: string | null;
+  try { raw = await env.VERIFY_SESSIONS.get(codeKey); }
+  catch { return json({ ok: false, error: "Desktop sign-in is temporarily unavailable." }, 503); }
+  if (!raw) return json({ ok: false, error: "Desktop sign-in code expired. Please sign in again." }, 400);
+
+  try { await env.VERIFY_SESSIONS.delete(codeKey); }
+  catch { return json({ ok: false, error: "Desktop sign-in is temporarily unavailable." }, 503); }
+
+  let saved: { discordId?: string; codeChallenge?: string };
+  try { saved = JSON.parse(raw) as { discordId?: string; codeChallenge?: string }; }
+  catch { return json({ ok: false, error: "Desktop sign-in code is invalid." }, 400); }
+
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  const challenge = base64url(digest);
+  const expectedChallenge = String(saved.codeChallenge || "");
+  if (!saved.discordId || challenge.length !== expectedChallenge.length) {
+    return json({ ok: false, error: "Desktop sign-in proof did not match." }, 401);
+  }
+  let mismatch = 0;
+  for (let index = 0; index < challenge.length; index++) {
+    mismatch |= challenge.charCodeAt(index) ^ expectedChallenge.charCodeAt(index);
+  }
+  if (mismatch !== 0) return json({ ok: false, error: "Desktop sign-in proof did not match." }, 401);
+
+  const expiresAt = Date.now() + 86400000;
+  const signed = await signSession(JSON.stringify({ discordId: saved.discordId, expiresAt }), env.SESSION_SECRET);
+  return json({ ok: true, session: signed, expiresAt });
 }
 
 async function verificationStart(request: Request, env: Env): Promise<Response> {
@@ -860,6 +925,9 @@ export default {
     }
     if (request.method === "GET" && url.pathname === "/auth/discord") return beginDiscordLogin(request, env);
     if (request.method === "GET" && url.pathname === "/auth/discord/callback") return completeDiscordLogin(request, env);
+    if (request.method === "POST" && url.pathname === "/api/v1/desktop-auth/exchange") {
+      return exchangeDesktopAuth(request, env);
+    }
     if (request.method === "GET" && url.pathname === "/api/v1/me") {
       const discordId = await readSession(request, env);
       if (!discordId) return json({ ok: false, authenticated: false }, 401);

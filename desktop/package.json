@@ -1,0 +1,49 @@
+{
+  "name": "gsrp-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Windows desktop client for Georgia State Roleplay CAD and Government portal",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "node make-icon.cjs && electron .",
+    "package:win": "node make-icon.cjs && electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.gsrp.operations",
+    "productName": "GSRP Operations",
+    "directories": {
+      "output": "../dist-desktop"
+    },
+    "files": [
+      "main.cjs",
+      "icon.ico",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "icon.ico",
+      "artifactName": "GSRP-Setup-${version}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "GSRP Operations"
+    },
+    "protocols": [
+      {
+        "name": "GSRP Desktop Sign-in",
+        "schemes": [
+          "gsrp"
+        ]
+      }
+    ]
+  },
+  "author": "Georgia State Roleplay"
+}
