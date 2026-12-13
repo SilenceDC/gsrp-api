@@ -40,6 +40,7 @@ const state = {
   applyingRemote: false,
   editorGeneration: 0
 };
+let documentPreviewMode = false;
 
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -143,11 +144,33 @@ function documentCard(doc) {
     '<span>' + esc(doc.document_number || "Unnumbered") + "</span></span></button>";
 }
 
+async function clearTestData(event) {
+  if (!state.platformOwner) return;
+  if (!confirm("This clears all Traffic Stop CAD incidents and all government documents, including bills. This cannot be undone.")) return;
+  const confirmation = prompt("Type CLEAR TRAFFIC INCIDENTS AND DOCUMENTS to continue.");
+  if (confirmation !== "CLEAR TRAFFIC INCIDENTS AND DOCUMENTS") return;
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    const result = await api("/api/v1/government/platform/test-data", {
+      method: "POST",
+      body: json({ confirmation })
+    });
+    await loadDocuments();
+    renderMain();
+    notify("Cleared " + result.deleted.trafficIncidents + " traffic incidents and " + result.deleted.documents + " documents.", "success");
+  } catch (error) {
+    notify(error.message, "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function renderOverview() {
   const published = state.documents.filter((doc) => doc.document_status === "published").length;
   const draft = state.documents.filter((doc) => ["draft", "under_review"].includes(doc.document_status)).length;
   return '<div class="page-heading"><div><div class="eyebrow">GSRP GOVERNMENT</div><h1>Government workspace</h1><p>Agencies, legislation, applications and official records in one place.</p></div>' +
-    '<button class="button button-primary" data-action="new-document">＋ New document</button></div>' +
+    '<div class="page-actions"><button class="button button-primary" data-action="new-document">＋ New document</button>' + (state.platformOwner ? '<button class="button button-danger" data-action="clear-test-data">Clear test incidents & documents</button>' : "") + '</div></div>' +
     '<div class="stats-grid"><div class="stat"><span>Agencies available</span><strong>' + state.agencies.length + '</strong></div>' +
     '<div class="stat"><span>Published documents</span><strong>' + published + '</strong></div>' +
     '<div class="stat"><span>Drafts and reviews</span><strong>' + draft + '</strong></div></div>' +
@@ -255,13 +278,20 @@ function renderApplications() {
     '<section class="panel"><div class="panel-heading"><div><h2>My applications</h2><p>Track your submissions and department decisions.</p></div></div><div id="my-applications" class="stack"><div class="loading">Loading your applications…</div></div></section></div></div>';
 }
 
+function personnelDisplayName(discordId) {
+  if (String(discordId) === String(state.user?.discordId || "")) return "You";
+  const member = state.agencyMembers.find(item => String(item.discord_id) === String(discordId));
+  return member ? "@" + String(member.discord_name || member.roblox_username || member.callsign || "Verified member") : "Verified official";
+}
+
 function renderPersonnel() {
   const agency = selectedAgency();
   if (!agency) return '<div class="page-heading"><div><div class="eyebrow">RECORDS</div><h1>Personnel</h1><p>Auditable agency personnel history.</p></div></div><div class="empty-state"><strong>Select an agency first</strong></div>';
   return '<div class="page-heading"><div><div class="eyebrow">RECORDS & OVERSIGHT</div><h1>Personnel records</h1><p>Promotions, demotions, infractions, commendations and official actions for ' + esc(agency.name) + '.</p></div><select id="agency-selector" class="field agency-select">' + agencyOptions() + '</select></div>' +
     '<section class="panel"><div class="panel-heading"><div><h2>Record a personnel action</h2><p>Promotions and demotions can update the member’s assigned agency rank.</p></div></div>' +
-    '<form id="personnel-form" class="form-grid"><label>Target Discord ID<input class="field" name="targetDiscordId" list="personnel-roster-options" required inputmode="numeric" placeholder="Select a roster suggestion or enter Discord ID"><datalist id="personnel-roster-options"></datalist><small>Roster suggestions appear when you have permission to view the agency roster.</small></label>' +
+    '<form id="personnel-form" class="form-grid"><label>Person<select class="field" name="targetDiscordId" id="personnel-target" required><option value="">Loading verified members…</option></select><small>Select the member by their Discord name or callsign; their account ID stays behind the scenes.</small></label>' +
     '<label>Action type<select class="field" name="actionType" id="personnel-action-type"><option value="promotion">Promotion</option><option value="demotion">Demotion</option><option value="infraction">Infraction</option><option value="strike">Strike</option><option value="suspension">Suspension</option><option value="commendation">Commendation</option><option value="resignation">Resignation</option><option value="leave_of_absence">Leave of absence</option><option value="transfer">Transfer</option><option value="termination">Termination</option><option value="note">Other note</option></select></label>' +
+    '<label class="full" id="personnel-transfer-fields" hidden>Destination department<select class="field" name="transferTargetAgencyId" id="personnel-transfer-target"><option value="">Choose a destination</option>' + state.agencies.filter(item => String(item.id) !== String(agency.id) && item.agency_status !== "archived").map(item => '<option value="' + esc(item.id) + '">' + esc(item.name) + '</option>').join("") + '</select><small>When configured, transfer notices go to both departments’ Transfer channels.</small></label>' +
     '<div id="personnel-rank-fields" class="personnel-rank-fields full"><label>Assign agency rank<select class="field" name="newRankRoleId" id="personnel-new-rank-role"><option value="">Record action without changing roster role</option></select><small>Selecting a roster role saves its name in the record and updates the member’s current rank.</small></label><label>Previous rank, if not already in roster<input class="field" name="previousRank" maxlength="80"></label><label>New rank label for record<input class="field" name="newRank" maxlength="80" placeholder="Optional manual rank text"></label></div>' +
     '<label class="full">Reason<textarea class="field" name="reason" required rows="3" maxlength="2000"></textarea></label>' +
     '<label class="full">Evidence links (one URL per line)<textarea class="field" name="evidence" rows="2" placeholder="https://..."></textarea></label>' +
@@ -271,7 +301,9 @@ function renderPersonnel() {
 function syncPersonnelRankControls() {
   const action = $("personnel-action-type");
   const fields = $("personnel-rank-fields");
+  const transferFields = $("personnel-transfer-fields");
   if (action && fields) fields.hidden = !["promotion", "demotion"].includes(action.value);
+  if (action && transferFields) transferFields.hidden = action.value !== "transfer";
 }
 
 function renderMain() {
@@ -299,6 +331,7 @@ function bindViewEvents() {
     });
   });
   document.querySelectorAll('[data-action="new-document"]').forEach((button) => button.addEventListener("click", showNewDocument));
+  document.querySelectorAll('[data-action="clear-test-data"]').forEach((button) => button.addEventListener("click", clearTestData));
   const selector = $("agency-selector");
   if (selector) selector.addEventListener("change", () => {
     state.selectedAgency = selector.value;
@@ -393,13 +426,13 @@ async function loadAgencyDetails() {
     $("agency-members").innerHTML = groups.length ? groups.map(group =>
       '<section class="roster-rank-group"><div class="roster-group-heading"><div><strong>' + esc(group.title) + '</strong>' + (group.level === null ? "" : '<small>Rank level ' + esc(group.level) + '</small>') + '</div><span>' + group.members.length + (group.members.length === 1 ? ' member' : ' members') + '</span></div><div class="roster-member-list">' +
       group.members.map(member => {
-        const primary = member.callsign || member.badge_number || member.discord_id;
+        const primary = member.callsign || member.badge_number || member.discord_name || "Verified member";
         const joined = member.joined_at ? new Date(member.joined_at).toLocaleDateString() : "Date unavailable";
         const status = String(member.membership_status || "active");
         const controls = canManageMembers
           ? '<div class="roster-controls"><label>Rank<select class="field" data-member-role="' + esc(member.discord_id) + '">' + state.agencyRoles.map(role => '<option value="' + esc(role.id) + '"' + (String(role.id) === String(member.role_id) ? " selected" : "") + '>' + esc(role.name) + '</option>').join("") + '</select></label><label>Callsign<input class="field" data-member-callsign="' + esc(member.discord_id) + '" maxlength="40" value="' + esc(member.callsign || "") + '" placeholder="Callsign"></label><label>Badge<input class="field" data-member-badge="' + esc(member.discord_id) + '" maxlength="40" value="' + esc(member.badge_number || "") + '" placeholder="Badge"></label><label>Status<select class="field" data-member-status="' + esc(member.discord_id) + '"><option value="active"' + (status === "active" ? " selected" : "") + '>Active</option><option value="suspended"' + (status === "suspended" ? " selected" : "") + '>Suspended</option><option value="pending"' + (status === "pending" ? " selected" : "") + '>Pending</option></select></label><div class="inline-actions"><button class="button button-small" data-member-save="' + esc(member.discord_id) + '">Save changes</button><button class="button button-small" data-member-remove="' + esc(member.discord_id) + '">Remove</button></div></div>'
           : "";
-        return '<article class="roster-member"><div class="roster-member-main"><span class="roster-avatar" aria-hidden="true">' + esc(String(primary).slice(0,1).toUpperCase()) + '</span><div><strong>' + esc(primary) + '</strong><small>' + esc(member.badge_number ? 'Badge ' + member.badge_number + ' · ' : '') + esc(member.discord_id) + '</small><small>Member since ' + esc(joined) + '</small></div><span class="member-status status-' + esc(status) + '">' + esc(status) + '</span></div>' + controls + '</article>';
+        return '<article class="roster-member"><div class="roster-member-main"><span class="roster-avatar" aria-hidden="true">' + esc(String(primary).slice(0,1).toUpperCase()) + '</span><div><strong>' + esc(primary) + '</strong><small>' + esc(member.badge_number ? 'Badge ' + member.badge_number + ' · ' : '') + esc(member.discord_name ? '@' + member.discord_name : 'Verified member') + '</small><small>Member since ' + esc(joined) + '</small></div><span class="member-status status-' + esc(status) + '">' + esc(status) + '</span></div>' + controls + '</article>';
       }).join("") + '</div></section>'
     ).join("") : '<div class="empty-state"><strong>No agency members yet</strong><span>Verify an account, then add it to this roster.</span></div>';
     $("agency-members").querySelectorAll("[data-member-save]").forEach(button => button.addEventListener("click", async () => {
@@ -993,13 +1026,19 @@ async function createPersonnelSubmit(event) {
         previousRank: data.get("previousRank"),
         newRank: data.get("newRank"),
         newRankRoleId: ["promotion", "demotion"].includes(actionType) ? data.get("newRankRoleId") : "",
+        transferTargetAgencyId: actionType === "transfer" ? data.get("transferTargetAgencyId") : "",
         reason: data.get("reason"),
         evidence
       })
     });
     event.currentTarget.reset();
     syncPersonnelRankControls();
-    notify(result.discordLogged ? "Personnel record created and logged in Discord." : "Personnel record created. Its Discord channel is not configured or could not be reached.", "success");
+    if (actionType === "transfer" && result.transferNotifications) {
+      const sent = Number(result.transferNotifications.source) + Number(result.transferNotifications.destination);
+      notify(sent === 2 ? "Transfer recorded and sent to both departments." : sent === 1 ? "Transfer recorded. Only one department has a configured Transfer channel." : "Transfer recorded. Neither department has a configured Transfer channel.", "success");
+    } else {
+      notify(result.discordLogged ? "Personnel record created and logged in Discord." : "Personnel record created. Its Discord channel is not configured or could not be reached.", "success");
+    }
     loadPersonnel();
     if (state.activeTab === "agencies") loadAgencyDetails();
   } catch (error) { notify(error.message, "error"); }
@@ -1020,11 +1059,16 @@ async function loadPersonnel() {
     if (rankSelect) rankSelect.innerHTML = '<option value="">Record action without changing roster role</option>' + roles.map(role =>
       '<option value="' + esc(role.id) + '">' + esc(role.name) + ' · level ' + esc(role.level) + '</option>'
     ).join("");
-    const rosterOptions = $("personnel-roster-options");
-    if (rosterOptions) rosterOptions.innerHTML = members.filter(member => member.membership_status === "active").map(member => {
-      const label = [member.callsign || member.badge_number || "Official", member.role_name || "No rank", member.discord_id].join(" · ");
-      return '<option value="' + esc(member.discord_id) + '" label="' + esc(label) + '"></option>';
-    }).join("");
+    const targetSelect = $("personnel-target");
+    if (targetSelect) {
+      const activeMembers = members.filter(member => member.membership_status === "active");
+      targetSelect.innerHTML = '<option value="">Choose an agency member</option>' + activeMembers.map(member => {
+        const name = member.discord_name || member.roblox_username || "Verified member";
+        const detail = [member.callsign, member.role_name].filter(Boolean).join(" · ");
+        return '<option value="' + esc(member.discord_id) + '">@' + esc(name) + (detail ? ' · ' + esc(detail) : '') + '</option>';
+      }).join("");
+      if (!activeMembers.length) targetSelect.innerHTML = '<option value="">No visible active members</option>';
+    }
     let result;
     try {
       result = await api("/api/v1/government/agencies/" + encodeURIComponent(state.selectedAgency) + "/personnel");
@@ -1040,9 +1084,9 @@ async function loadPersonnel() {
       const reviewAction = record.appeal_status === "pending" && !own
         ? '<div class="compact-form"><textarea class="field" rows="2" data-appeal-review-note="' + esc(record.id) + '" placeholder="Review note"></textarea><div class="inline-actions"><button class="button button-small" data-appeal-review="' + esc(record.id) + '" data-decision="upheld">Uphold</button><button class="button button-small" data-appeal-review="' + esc(record.id) + '" data-decision="overturned">Overturn</button></div></div>'
         : "";
-      return '<div class="record-row personnel-record"><div><strong>' + esc(record.action_label || record.action_type.replaceAll("_", " ")) + " · " + esc(record.target_discord_id) + '</strong><p>' + esc(record.reason) + '</p><small>' + esc(record.previous_rank || "—") + " → " + esc(record.new_rank || "—") + " · " + new Date(record.created_at).toLocaleString() + '</small>' +
+      return '<div class="record-row personnel-record"><div><strong>' + esc(record.action_label || record.action_type.replaceAll("_", " ")) + " · " + esc(personnelDisplayName(record.target_discord_id)) + '</strong><p>' + esc(record.reason) + '</p><small>' + esc(record.previous_rank || "—") + " → " + esc(record.new_rank || "—") + " · " + new Date(record.created_at).toLocaleString() + '</small>' +
         (record.appeal_note ? '<p><b>Appeal:</b> ' + esc(record.appeal_note) + '</p>' : "") +
-        (record.appeal_review_note ? '<p><b>Decision:</b> ' + esc(record.appeal_review_note) + '</p>' : "") + appealAction + reviewAction + '</div><div class="record-meta"><span>' + esc(record.appeal_status) + '</span><small>By ' + esc(record.created_by_discord_id) + "</small></div></div>";
+        (record.appeal_review_note ? '<p><b>Decision:</b> ' + esc(record.appeal_review_note) + '</p>' : "") + appealAction + reviewAction + '</div><div class="record-meta"><span>' + esc(record.appeal_status) + '</span><small>By ' + esc(personnelDisplayName(record.created_by_discord_id)) + "</small></div></div>";
     }).join("") : '<div class="empty-state"><strong>No personnel records</strong><span>Actions created for this agency will appear here.</span></div>';
     el.querySelectorAll("[data-appeal-form]").forEach((form) => form.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -1119,6 +1163,121 @@ async function openDocument(id) {
   } catch (error) { notify(error.message, "error"); }
 }
 
+function markdownInline(value) {
+  return esc(value)
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/\*(.+?)\*/g, "<em>$1</em>")
+    .replace(/_(.+?)_/g, "<em>$1</em>");
+}
+
+function documentMarkdownHtml(markdown) {
+  const lines = String(markdown || "").replace(/\r/g, "").split("\n");
+  const output = [];
+  let listType = "";
+  let section = 0;
+  const closeList = () => {
+    if (listType) output.push("</" + listType + ">");
+    listType = "";
+  };
+  for (const rawLine of lines) {
+    const line = rawLine.trimEnd();
+    if (!line.trim()) { closeList(); continue; }
+    if (/^---+$/.test(line)) { closeList(); output.push("<hr>"); continue; }
+    const heading = line.match(/^(#{1,3})\s+(.+)$/);
+    if (heading) {
+      closeList();
+      section += 1;
+      const level = Math.min(3, heading[1].length);
+      output.push("<h" + level + ' id="document-section-' + section + '">' + markdownInline(heading[2]) + "</h" + level + ">");
+      continue;
+    }
+    const bullet = line.match(/^\s*[-*]\s+(.+)$/);
+    const number = line.match(/^\s*\d+[.)]\s+(.+)$/);
+    if (bullet || number) {
+      const type = bullet ? "ul" : "ol";
+      if (listType && listType !== type) closeList();
+      if (!listType) { listType = type; output.push("<" + type + ">"); }
+      output.push("<li>" + markdownInline((bullet || number)[1]) + "</li>");
+      continue;
+    }
+    closeList();
+    const quote = line.match(/^>\s?(.*)$/);
+    output.push(quote ? "<blockquote>" + markdownInline(quote[1]) + "</blockquote>" : "<p>" + markdownInline(line) + "</p>");
+  }
+  closeList();
+  return output.join("\n") || '<p class="muted">Nothing to preview yet.</p>';
+}
+
+function updateDocumentPreview() {
+  const editor = $("editor-content");
+  const preview = $("editor-preview");
+  const toggle = $("editor-preview-toggle");
+  if (!editor || !preview || !toggle) return;
+  const content = editor.value || "";
+  preview.innerHTML = documentMarkdownHtml(content);
+  editor.classList.toggle("hidden", documentPreviewMode);
+  preview.classList.toggle("hidden", !documentPreviewMode);
+  toggle.textContent = documentPreviewMode ? "Edit" : "Preview";
+  const headings = [...content.matchAll(/^#{1,3}\s+(.+)$/gm)].map(match => match[1]);
+  const outline = $("editor-outline");
+  if (outline) {
+    outline.innerHTML = headings.length
+      ? headings.map((title, index) => '<button type="button" data-outline-index="' + (index + 1) + '">' + esc(title) + '</button>').join("")
+      : '<span class="muted">Add headings to build an outline.</span>';
+    outline.querySelectorAll("[data-outline-index]").forEach(button => button.addEventListener("click", () => {
+      const sectionIndex = button.dataset.outlineIndex;
+      documentPreviewMode = true;
+      updateDocumentPreview();
+      const heading = preview.querySelector("#document-section-" + sectionIndex);
+      heading?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }));
+  }
+}
+
+function applyDocumentFormat(format) {
+  const editor = $("editor-content");
+  if (!editor || editor.readOnly) return;
+  documentPreviewMode = false;
+  updateDocumentPreview();
+  const start = editor.selectionStart;
+  const end = editor.selectionEnd;
+  const selected = editor.value.slice(start, end);
+  let replacement = selected;
+  let selectStart = start;
+  let selectEnd = end;
+  if (format === "bold" || format === "italic") {
+    const marker = format === "bold" ? "**" : "_";
+    const text = selected || (format === "bold" ? "bold text" : "italic text");
+    replacement = marker + text + marker;
+    selectStart = start + marker.length;
+    selectEnd = selectStart + text.length;
+  } else if (format === "heading") {
+    const text = selected || "Section heading";
+    replacement = text.split("\n").map(line => "## " + line).join("\n");
+    selectStart = start;
+    selectEnd = start + replacement.length;
+  } else if (format === "subdocument") {
+    const title = selected.trim() || "New subdocument";
+    replacement = "\n\n## " + title + "\n\n";
+    selectStart = start + replacement.length;
+    selectEnd = selectStart;
+  } else if (format === "bullet" || format === "number" || format === "quote") {
+    const prefix = format === "bullet" ? "- " : format === "number" ? "1. " : "> ";
+    const lines = (selected || "List item").split("\n");
+    replacement = lines.map(line => prefix + line).join("\n");
+    selectStart = start;
+    selectEnd = start + replacement.length;
+  } else if (format === "divider") {
+    replacement = (selected ? selected + "\n\n" : "") + "---\n\n";
+    selectStart = start + replacement.length;
+    selectEnd = selectStart;
+  }
+  editor.value = editor.value.slice(0, start) + replacement + editor.value.slice(end);
+  editor.focus();
+  editor.setSelectionRange(Math.min(selectStart, editor.value.length), Math.min(selectEnd, editor.value.length));
+  editor.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 function renderEditor() {
   const doc = state.activeDocument;
   if (!doc) return;
@@ -1129,6 +1288,7 @@ function renderEditor() {
   $("editor").classList.add("visible");
   $("editor-document-title").value = doc.title;
   $("editor-summary").value = doc.summary || "";
+  documentPreviewMode = false;
   $("editor-content").value = docText(doc.content);
   $("editor-save-state").textContent = "Connecting…";
   $("editor-presence").innerHTML = "";
@@ -1136,6 +1296,12 @@ function renderEditor() {
   $("editor-versions").innerHTML = '<div class="loading">Loading versions…</div>';
   $("editor-close").onclick = closeEditor;
   $("editor-content").readOnly = !doc.canEdit;
+  document.querySelectorAll("#editor-toolbar [data-format]").forEach(button => {
+    button.classList.toggle("hidden", !doc.canEdit);
+    button.onclick = () => applyDocumentFormat(button.dataset.format);
+  });
+  $("editor-preview-toggle").onclick = () => { documentPreviewMode = !documentPreviewMode; updateDocumentPreview(); };
+  updateDocumentPreview();
   $("editor-document-title").readOnly = !doc.canEdit;
   $("editor-summary").readOnly = !doc.canEdit;
   $("editor-save").classList.toggle("hidden", !doc.canEdit);
@@ -1229,6 +1395,7 @@ function connectCollaboration(doc) {
         editor.setSelectionRange(position, position);
       }
     }
+    updateDocumentPreview();
     scheduleDocumentSave();
   });
   state.awareness.on("update", ({ added, updated, removed }, origin) => {
@@ -1307,6 +1474,7 @@ function connectCollaboration(doc) {
   $("editor-content").oninput = (event) => {
     if (!state.text || state.applyingRemote) return;
     const next = event.target.value;
+    updateDocumentPreview();
     const old = state.text.toString();
     let prefix = 0;
     while (prefix < old.length && prefix < next.length && old[prefix] === next[prefix]) prefix += 1;

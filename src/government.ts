@@ -76,6 +76,34 @@ async function hasPlatformRole(db: Db, discordId: string): Promise<boolean> {
 const agencyDiscordEvents = ["application","promotion","demotion","infraction","strike","suspension","commendation","termination","note","resignation","leave_of_absence","appeal","transfer"];
 const agencyDiscordPermissions = ["agency.members.read","agency.members.manage","agency.roles.manage","applications.manage","applications.review","documents.read","documents.create","documents.edit","documents.submit","documents.approve","documents.publish","documents.delete","personnel.read","personnel.read_self","personnel.write","personnel.promote","personnel.demote","personnel.infraction","personnel.strike","personnel.suspension","personnel.commendation","personnel.terminate","personnel.resignation","personnel.leave_of_absence","personnel.transfer","personnel.appeals.review"];
 const discordMemberRoleCache = new Map<string,{roles:string[];expiresAt:number}>();
+const discordGuildMemberNamesCache = new Map<string,{names:Map<string,string>;expiresAt:number}>();
+async function agencyDiscordMemberNames(db:Db,env:GovernmentEnv,agencyId:string):Promise<Map<string,string>>{
+ const names=new Map<string,string>();
+ if(!env.DISCORD_BOT_TOKEN)return names;
+ const linked=await db.execute({sql:"SELECT DISTINCT c.guild_id FROM agency_discord_channels c JOIN discord_guild_setups gs ON gs.guild_id=c.guild_id AND gs.setup_status='active' WHERE c.agency_id=? UNION SELECT DISTINCT rp.guild_id FROM agency_discord_role_permissions rp JOIN discord_guild_setups gs ON gs.guild_id=rp.guild_id AND gs.setup_status='active' WHERE rp.agency_id=?",args:[agencyId,agencyId]});
+ for(const row of linked.rows){
+  const guildId=String(row.guild_id);
+  try{
+   let cached=discordGuildMemberNamesCache.get(guildId);
+   if(!cached||cached.expiresAt<=Date.now()){
+    const payload=await discordJson(env,"/guilds/"+encodeURIComponent(guildId)+"/members?limit=1000");
+    const guildNames=new Map<string,string>();
+    for(const member of Array.isArray(payload)?payload:[]){
+     const user=member?.user;
+     const userId=String(user?.id??"");
+     const name=String(member?.nick||user?.global_name||user?.username||"").trim();
+     if(userId&&name)guildNames.set(userId,name);
+    }
+    cached={names:guildNames,expiresAt:Date.now()+60000};
+    if(discordGuildMemberNamesCache.size>100)discordGuildMemberNamesCache.clear();
+    discordGuildMemberNamesCache.set(guildId,cached);
+   }
+   for(const [userId,name] of cached.names)if(!names.has(userId))names.set(userId,name);
+  }catch{}
+ }
+ return names;
+}
+
 async function discordJson(env:GovernmentEnv,path:string):Promise<any>{
  if(!env.DISCORD_BOT_TOKEN)throw new Error("Discord bot is not configured.");
  const result=await fetch("https://discord.com/api/v10"+path,{headers:{authorization:"Bot "+env.DISCORD_BOT_TOKEN,accept:"application/json"}});
@@ -575,13 +603,17 @@ async function agencyMembers(request: Request, db: Db, env: GovernmentEnv, disco
     }
     if (!allowed) return response({ ok: false, error: "You do not have permission to view this agency's members." }, 403);
     const result = await db.execute({
-      sql: `SELECT am.id, am.user_id, substr(am.user_id, 9) AS discord_id, am.callsign, am.badge_number, am.membership_status, am.joined_at, am.created_at,
+      sql: `SELECT am.id, am.user_id, substr(am.user_id, 9) AS discord_id, va.roblox_username, am.callsign, am.badge_number, am.membership_status, am.joined_at, am.created_at,
         ar.id AS role_id, ar.role_key, ar.name AS role_name, ar.permission_level AS role_level
-        FROM agency_memberships am LEFT JOIN agency_roles ar ON ar.id = am.agency_role_id
+        FROM agency_memberships am
+        LEFT JOIN verified_accounts va ON va.discord_id = substr(am.user_id, 9)
+        LEFT JOIN agency_roles ar ON ar.id = am.agency_role_id
         WHERE am.agency_id = ? ORDER BY am.created_at`,
       args: [agencyId]
     });
-    return response({ ok: true, members: result.rows });
+    const names = await agencyDiscordMemberNames(db, env, agencyId);
+    const members = result.rows.map(row => ({ ...row, discord_name: names.get(String(row.discord_id)) || "" }));
+    return response({ ok: true, members });
   }
   if (request.method !== "POST") return response({ ok: false, error: "Method not allowed." }, 405);
   const allowed = await ensureAgencyAccess(db, env, discordId, agencyId, "agency.members.manage");
@@ -1105,6 +1137,24 @@ async function createPersonnelAction(request: Request, db: Db, env: GovernmentEn
   if (!/^\d{17,20}$/.test(target) || !["promotion","demotion","infraction","strike","suspension","commendation","termination","resignation","leave_of_absence","transfer","note"].includes(actionType) || !reason || reason.length > 2000) {
     return response({ ok: false, error: "A valid target, action type and reason are required." }, 400);
   }
+  let transferTargetAgencyId = "";
+  let transferSourceName = "";
+  let transferTargetName = "";
+  if (actionType === "transfer") {
+    transferTargetAgencyId = String(body.transferTargetAgencyId ?? "").trim();
+    if (!/^[A-Za-z0-9_-]{1,80}$/.test(transferTargetAgencyId) || transferTargetAgencyId === agencyId) {
+      return response({ ok: false, error: "Choose a different destination department for this transfer." }, 400);
+    }
+    const [sourceAgency, targetAgency] = await Promise.all([
+      db.execute({ sql: "SELECT name FROM agencies WHERE id = ?", args: [agencyId] }),
+      db.execute({ sql: "SELECT name, agency_status FROM agencies WHERE id = ?", args: [transferTargetAgencyId] })
+    ]);
+    if (!sourceAgency.rows.length || !targetAgency.rows.length || String(targetAgency.rows[0].agency_status) === "archived") {
+      return response({ ok: false, error: "The transfer destination must be an active department." }, 400);
+    }
+    transferSourceName = String(sourceAgency.rows[0].name);
+    transferTargetName = String(targetAgency.rows[0].name);
+  }
   const actionPermission = "personnel." + (actionType === "termination" ? "terminate" : actionType);
   if (!(await ensureAgencyAccess(db, env, discordId, agencyId, actionPermission)) && !(await ensureAgencyAccess(db, env, discordId, agencyId, "personnel.write"))) return response({ ok: false, error: "You do not have permission to create this personnel action." }, 403);
   if (!(await verified(db, target))) return response({ ok: false, error: "The target must have a verified Roblox account." }, 400);
@@ -1157,10 +1207,15 @@ async function createPersonnelAction(request: Request, db: Db, env: GovernmentEn
     });
   }
   const eventFields:Array<{name:string;value:string;inline?:boolean}>=[{ name: "Member", value: "<@" + target + ">" }, { name: "Recorded by", value: "<@" + discordId + ">" }, { name: "Reason", value: reason }, { name: "Rank", value: (previousRank || "—") + " → " + (newRank || "—") }];
+  if(actionType==="transfer")eventFields.push({name:"From department",value:transferSourceName},{name:"To department",value:transferTargetName});
   for(let index=0;index<evidence.length;index++)eventFields.push({name:"Evidence "+(index+1),value:String(evidence[index]??"")||"-"});
-  const discordLogged = await logAgencyDiscordEvent(db, env, agencyId, actionType, displayNames[actionType] + " recorded", eventFields, ["promotion","commendation"].includes(actionType) ? 0x43b581 : ["infraction","strike","suspension","termination","resignation"].includes(actionType) ? 0xe0565b : 0x4d9de0);
-  if(!discordLogged){if(evidence.length)await db.execute({sql:"UPDATE agency_personnel_actions SET evidence_json=? WHERE id=?",args:[JSON.stringify(evidence),recordId]});await audit(db, discordId, "personnel.action.created", "personnel_action", recordId, { agencyId, target, actionType, previousRank, newRank });}
-  return response({ ok: true, id: recordId, previousRank, newRank, actionLabel: displayNames[actionType], discordLogged }, 201);
+  const sourceLogged = await logAgencyDiscordEvent(db, env, agencyId, actionType, actionType==="transfer"?"Transfer sent to "+transferTargetName:displayNames[actionType] + " recorded", eventFields, ["promotion","commendation"].includes(actionType) ? 0x43b581 : ["infraction","strike","suspension","termination","resignation"].includes(actionType) ? 0xe0565b : 0x4d9de0);
+  const destinationLogged = actionType==="transfer"
+    ? await logAgencyDiscordEvent(db,env,transferTargetAgencyId,"transfer","Incoming transfer from "+transferSourceName,eventFields,0x4d9de0)
+    : false;
+  const discordLogged = sourceLogged || destinationLogged;
+  if(!discordLogged){if(evidence.length)await db.execute({sql:"UPDATE agency_personnel_actions SET evidence_json=? WHERE id=?",args:[JSON.stringify(evidence),recordId]});await audit(db, discordId, "personnel.action.created", "personnel_action", recordId, { agencyId, target, actionType, previousRank, newRank, transferTargetAgencyId:transferTargetAgencyId||null });}
+  return response({ ok: true, id: recordId, previousRank, newRank, actionLabel: displayNames[actionType], discordLogged, ...(actionType==="transfer"?{transferNotifications:{source:sourceLogged,destination:destinationLogged}}:{}) }, 201);
 }
 
 async function createDocument(request: Request, db: Db, env: GovernmentEnv, discordId: string, body: Record<string, unknown>): Promise<Response> {
@@ -1437,6 +1492,27 @@ async function handleAuthenticated(
   if (pathname === "/api/v1/government/access" && request.method === "GET") {
     const mappedAgencyRanks = await syncVerifiedAgencyRanks(env, discordId).catch(() => 0);
     return response({ ok: true, discordId, verified: true, platformAdmin: await hasPlatformAdminAccess(db, env, discordId), platformOwner: isPlatformAdmin(env, discordId), mappedAgencyRanks });
+  }
+  if (pathname === "/api/v1/government/platform/test-data" && request.method === "POST") {
+    if (!isPlatformAdmin(env, discordId)) return response({ ok: false, error: "Only the platform administrator can clear test data." }, 403);
+    const body = await readJson(request);
+    if (String(body?.confirmation ?? "") !== "CLEAR TRAFFIC INCIDENTS AND DOCUMENTS") {
+      return response({ ok: false, error: "Type the confirmation phrase exactly to clear test data." }, 400);
+    }
+    const cadTable = await db.execute({ sql: "SELECT name FROM sqlite_master WHERE type='table' AND name='cad_incidents'" });
+    let trafficIncidents = 0;
+    if (cadTable.rows.length) {
+      const incidentCount = await db.execute({ sql: "SELECT COUNT(*) AS count FROM cad_incidents WHERE incident_type = 'Traffic Stop' COLLATE NOCASE" });
+      trafficIncidents = Number(incidentCount.rows[0]?.count ?? 0);
+    }
+    const documentCount = await db.execute({ sql: "SELECT COUNT(*) AS count FROM government_documents" });
+    const documents = Number(documentCount.rows[0]?.count ?? 0);
+    const statements = [];
+    if (cadTable.rows.length) statements.push({ sql: "DELETE FROM cad_incidents WHERE incident_type = 'Traffic Stop' COLLATE NOCASE" });
+    statements.push({ sql: "DELETE FROM government_documents" });
+    await db.batch(statements, "write");
+    await audit(db, discordId, "platform.test_data.cleared", "test_data", "test_data", { trafficIncidents, documents });
+    return response({ ok: true, deleted: { trafficIncidents, documents } });
   }
   if (pathname === "/api/v1/government/agencies" && request.method === "GET") return listAgencies(db, env, discordId);
   if (pathname === "/api/v1/government/agencies" && request.method === "POST") {
