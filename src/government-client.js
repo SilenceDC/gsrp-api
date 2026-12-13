@@ -1163,6 +1163,121 @@ async function openDocument(id) {
   } catch (error) { notify(error.message, "error"); }
 }
 
+function markdownInline(value) {
+  return esc(value)
+    .replace(/\\*\\*(.+?)\\*\\*/g, "<strong>$1</strong>")
+    .replace(/\\*(.+?)\\*/g, "<em>$1</em>")
+    .replace(/_(.+?)_/g, "<em>$1</em>");
+}
+
+function documentMarkdownHtml(markdown) {
+  const lines = String(markdown || "").replace(/\\r/g, "").split("\\n");
+  const output = [];
+  let listType = "";
+  let section = 0;
+  const closeList = () => {
+    if (listType) output.push("</" + listType + ">");
+    listType = "";
+  };
+  for (const rawLine of lines) {
+    const line = rawLine.trimEnd();
+    if (!line.trim()) { closeList(); continue; }
+    if (/^---+$/.test(line)) { closeList(); output.push("<hr>"); continue; }
+    const heading = line.match(/^(#{1,3})\\s+(.+)$/);
+    if (heading) {
+      closeList();
+      section += 1;
+      const level = Math.min(3, heading[1].length);
+      output.push("<h" + level + ' id="document-section-' + section + '">' + markdownInline(heading[2]) + "</h" + level + ">");
+      continue;
+    }
+    const bullet = line.match(/^\\s*[-*]\\s+(.+)$/);
+    const number = line.match(/^\\s*\\d+[.)]\\s+(.+)$/);
+    if (bullet || number) {
+      const type = bullet ? "ul" : "ol";
+      if (listType && listType !== type) closeList();
+      if (!listType) { listType = type; output.push("<" + type + ">"); }
+      output.push("<li>" + markdownInline((bullet || number)[1]) + "</li>");
+      continue;
+    }
+    closeList();
+    const quote = line.match(/^>\\s?(.*)$/);
+    output.push(quote ? "<blockquote>" + markdownInline(quote[1]) + "</blockquote>" : "<p>" + markdownInline(line) + "</p>");
+  }
+  closeList();
+  return output.join("\\n") || '<p class="muted">Nothing to preview yet.</p>';
+}
+
+function updateDocumentPreview() {
+  const editor = $("editor-content");
+  const preview = $("editor-preview");
+  const toggle = $("editor-preview-toggle");
+  if (!editor || !preview || !toggle) return;
+  const content = editor.value || "";
+  preview.innerHTML = documentMarkdownHtml(content);
+  editor.classList.toggle("hidden", documentPreviewMode);
+  preview.classList.toggle("hidden", !documentPreviewMode);
+  toggle.textContent = documentPreviewMode ? "Edit" : "Preview";
+  const headings = [...content.matchAll(/^#{1,3}\\s+(.+)$/gm)].map(match => match[1]);
+  const outline = $("editor-outline");
+  if (outline) {
+    outline.innerHTML = headings.length
+      ? headings.map((title, index) => '<button type="button" data-outline-index="' + (index + 1) + '">' + esc(title) + '</button>').join("")
+      : '<span class="muted">Add headings to build an outline.</span>';
+    outline.querySelectorAll("[data-outline-index]").forEach(button => button.addEventListener("click", () => {
+      const sectionIndex = button.dataset.outlineIndex;
+      documentPreviewMode = true;
+      updateDocumentPreview();
+      const heading = preview.querySelector("#document-section-" + sectionIndex);
+      heading?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }));
+  }
+}
+
+function applyDocumentFormat(format) {
+  const editor = $("editor-content");
+  if (!editor || editor.readOnly) return;
+  documentPreviewMode = false;
+  updateDocumentPreview();
+  const start = editor.selectionStart;
+  const end = editor.selectionEnd;
+  const selected = editor.value.slice(start, end);
+  let replacement = selected;
+  let selectStart = start;
+  let selectEnd = end;
+  if (format === "bold" || format === "italic") {
+    const marker = format === "bold" ? "**" : "_";
+    const text = selected || (format === "bold" ? "bold text" : "italic text");
+    replacement = marker + text + marker;
+    selectStart = start + marker.length;
+    selectEnd = selectStart + text.length;
+  } else if (format === "heading") {
+    const text = selected || "Section heading";
+    replacement = text.split("\\n").map(line => "## " + line).join("\\n");
+    selectStart = start;
+    selectEnd = start + replacement.length;
+  } else if (format === "subdocument") {
+    const title = selected.trim() || "New subdocument";
+    replacement = "\\n\\n## " + title + "\\n\\n";
+    selectStart = start + replacement.length;
+    selectEnd = selectStart;
+  } else if (format === "bullet" || format === "number" || format === "quote") {
+    const prefix = format === "bullet" ? "- " : format === "number" ? "1. " : "> ";
+    const lines = (selected || "List item").split("\\n");
+    replacement = lines.map(line => prefix + line).join("\\n");
+    selectStart = start;
+    selectEnd = start + replacement.length;
+  } else if (format === "divider") {
+    replacement = (selected ? selected + "\\n\\n" : "") + "---\\n\\n";
+    selectStart = start + replacement.length;
+    selectEnd = selectStart;
+  }
+  editor.value = editor.value.slice(0, start) + replacement + editor.value.slice(end);
+  editor.focus();
+  editor.setSelectionRange(Math.min(selectStart, editor.value.length), Math.min(selectEnd, editor.value.length));
+  editor.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 function renderEditor() {
   const doc = state.activeDocument;
   if (!doc) return;
@@ -1173,6 +1288,7 @@ function renderEditor() {
   $("editor").classList.add("visible");
   $("editor-document-title").value = doc.title;
   $("editor-summary").value = doc.summary || "";
+  documentPreviewMode = false;
   $("editor-content").value = docText(doc.content);
   $("editor-save-state").textContent = "Connecting…";
   $("editor-presence").innerHTML = "";
@@ -1180,6 +1296,12 @@ function renderEditor() {
   $("editor-versions").innerHTML = '<div class="loading">Loading versions…</div>';
   $("editor-close").onclick = closeEditor;
   $("editor-content").readOnly = !doc.canEdit;
+  document.querySelectorAll("#editor-toolbar [data-format]").forEach(button => {
+    button.classList.toggle("hidden", !doc.canEdit);
+    button.onclick = () => applyDocumentFormat(button.dataset.format);
+  });
+  $("editor-preview-toggle").onclick = () => { documentPreviewMode = !documentPreviewMode; updateDocumentPreview(); };
+  updateDocumentPreview();
   $("editor-document-title").readOnly = !doc.canEdit;
   $("editor-summary").readOnly = !doc.canEdit;
   $("editor-save").classList.toggle("hidden", !doc.canEdit);
@@ -1273,6 +1395,7 @@ function connectCollaboration(doc) {
         editor.setSelectionRange(position, position);
       }
     }
+    updateDocumentPreview();
     scheduleDocumentSave();
   });
   state.awareness.on("update", ({ added, updated, removed }, origin) => {
@@ -1351,6 +1474,7 @@ function connectCollaboration(doc) {
   $("editor-content").oninput = (event) => {
     if (!state.text || state.applyingRemote) return;
     const next = event.target.value;
+    updateDocumentPreview();
     const old = state.text.toString();
     let prefix = 0;
     while (prefix < old.length && prefix < next.length && old[prefix] === next[prefix]) prefix += 1;
