@@ -14,6 +14,8 @@ const state = {
   verified: false,
   platformAdmin: false,
   platformOwner: false,
+  platformPermissions: [],
+  platformRoleGuildId: "",
   agencies: [],
   agencyRoles: [],
   agencyMembers: [],
@@ -42,6 +44,19 @@ const state = {
 };
 let documentPreviewMode = false;
 
+const platformPermissionChoices = [
+  ["agencies.read", "View all departments"],
+  ["agencies.create", "Create departments"],
+  ["agencies.manage", "Edit, archive and restore departments"],
+  ["documents.read", "View government documents"],
+  ["documents.create", "Create government documents"],
+  ["documents.edit", "Edit government document drafts"],
+  ["documents.submit", "Submit documents for review"],
+  ["documents.approve", "Approve documents"],
+  ["documents.publish", "Publish documents"],
+  ["documents.delete", "Delete draft documents"]
+];
+const hasPlatformPermission = permission => state.platformOwner || state.platformPermissions.includes(permission);
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
 }[char]));
@@ -234,20 +249,73 @@ function roleEditorForm(role) {
     permissionGroupsHtml(agencyRolePermissionSets, permissions, "permissions") + unrestricted +
     '<div class="form-actions"><button class="button button-primary">Save rank</button><button type="button" class="button button-quiet" data-cancel-role-edit>Cancel</button></div></form>';
 }
+function renderPlatformRoleConfig(config) {
+  const guilds = Array.isArray(config.guilds) ? config.guilds : [];
+  const roles = Array.isArray(config.roles) ? config.roles : [];
+  const selectedPermissions = new Map((config.rolePermissions || []).map(entry => [String(entry.roleId), new Set(entry.permissions || [])]));
+  const notice = config.optionsError ? '<div class="form-status">' + esc(config.optionsError) + '</div>' : "";
+  if (!guilds.length) return notice || '<div class="empty-state"><strong>No confirmed Government Discord server</strong><span>Confirm a server in the department Discord settings first.</span></div>';
+  const roleCards = roles.map(role => {
+    const chosen = selectedPermissions.get(String(role.id)) || new Set();
+    return '<details class="platform-role-permission-card" data-platform-role="' + esc(role.id) + '"><summary><strong>' + esc(role.name) + '</strong></summary><div class="platform-permission-grid">' +
+      platformPermissionChoices.map(([key, label]) => '<label><input type="checkbox" data-platform-permission="' + esc(key) + '"' + (chosen.has(key) ? ' checked' : '') + '> ' + esc(label) + '</label>').join("") +
+      '</div></details>';
+  }).join("");
+  return notice + '<form id="platform-role-permission-form" class="platform-role-permission-form"><label>Government Discord server<select class="field" id="platform-role-guild">' +
+    guilds.map(guild => '<option value="' + esc(guild.id) + '"' + (String(guild.id) === String(config.guildId) ? ' selected' : '') + '>' + esc(guild.name) + '</option>').join("") +
+    '</select></label><p class="form-hint">Only the platform owner can assign these permissions. Members receive them when they hold the selected role in this confirmed server.</p>' +
+    '<div class="platform-role-permission-list">' + (roleCards || '<div class="empty-state"><strong>No assignable Discord roles</strong><span>Check that the bot can read roles in this server.</span></div>') + '</div>' +
+    '<div class="form-actions"><button class="button button-primary"' + (roles.length ? '' : ' disabled') + '>Save Government role access</button></div></form>';
+}
+async function loadPlatformRoleConfig(requestedGuildId) {
+  const host = $("platform-role-config");
+  if (!host || !state.platformOwner) return;
+  host.innerHTML = '<div class="loading">Loading confirmed Discord roles…</div>';
+  try {
+    const guildId = requestedGuildId || state.platformRoleGuildId;
+    const suffix = guildId ? "?guildId=" + encodeURIComponent(guildId) : "";
+    const config = await api("/api/v1/government/platform/roles" + suffix);
+    state.platformRoleGuildId = String(config.guildId || "");
+    host.innerHTML = renderPlatformRoleConfig(config);
+    const guildSelect = $("platform-role-guild");
+    if (guildSelect) guildSelect.addEventListener("change", event => loadPlatformRoleConfig(event.currentTarget.value));
+    const form = $("platform-role-permission-form");
+    if (form) form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const rolePermissions = [...form.querySelectorAll("[data-platform-role]")].map(card => ({
+        roleId: card.dataset.platformRole,
+        permissions: [...card.querySelectorAll("[data-platform-permission]:checked")].map(input => input.dataset.platformPermission)
+      }));
+      try {
+        await api("/api/v1/government/platform/roles", { method: "PUT", body: json({ guildId: state.platformRoleGuildId, rolePermissions }) });
+        notify("Government role permissions saved.", "success");
+        await loadPlatformRoleConfig(state.platformRoleGuildId);
+      } catch (error) { notify(error.message, "error"); }
+    });
+  } catch (error) {
+    host.innerHTML = '<div class="form-status">' + esc(error.message) + '</div>';
+  }
+}
+function renderPlatformRoleSettings() {
+  return '<section class="panel platform-role-settings"><div class="panel-heading"><div><h2>Government role permissions</h2><p>Only you can change these grants. They apply across Government documents and departments.</p></div><span class="pill">OWNER ONLY</span></div><div id="platform-role-config"><div class="loading">Loading confirmed Discord roles…</div></div></section>';
+}
 function renderAgencies() {
   const agency = selectedAgency();
+  const canCreateDepartment = hasPlatformPermission("agencies.create");
+  const canManageDepartments = hasPlatformPermission("agencies.manage");
   let admin = "";
-  if (state.platformOwner) {
-    admin = '<section class="panel"><div class="panel-heading"><div><h2>Create a department</h2><p>Add an agency and its public Discord invite.</p></div></div>' +
+  if (canCreateDepartment) {
+    admin += '<section class="panel"><div class="panel-heading"><div><h2>Create a department</h2><p>Add a department and its Discord invite.</p></div></div>' +
       '<form id="create-agency-form" class="form-grid"><label>Department name<input class="field" name="name" required maxlength="80" placeholder="Georgia State Patrol"></label>' +
       '<label>Department category<select class="field" name="agencyType"><option value="law_enforcement">Law enforcement</option><option value="fire_rescue">Fire and Rescue</option><option value="medical">EMS</option><option value="security">Security</option><option value="federal">Federal</option><option value="government">Government</option><option value="other">Other</option></select></label>' +
       '<label>Visibility<select class="field" name="visibility"><option value="private">Private</option><option value="invite_only">Invite only</option><option value="public">Public</option></select></label>' +
       '<label class="full">Discord invite code or link<input class="field" name="discordInviteUrl" maxlength="120" placeholder="discord.gg/example"></label>' +
       '<div class="form-actions full"><button class="button button-primary">Create department</button></div></form></section>';
   }
+  if (state.platformOwner) admin += renderPlatformRoleSettings();
   if (!agency) return '<div class="page-heading"><div><div class="eyebrow">ORGANISATION</div><h1>Departments</h1><p>Manage department rosters, rank structure and personnel actions.</p></div></div>' + admin +
     '<div class="empty-state"><strong>No departments are configured</strong><span>A platform administrator can create the first department.</span></div>';
-  const settings = state.platformOwner
+  const settings = canManageDepartments
     ? '<section class="panel"><div class="panel-heading"><div><h2>Department settings</h2><p>Update the department name and invitation link.</p></div><span class="pill">' + esc(agency.agency_status || "active") + '</span></div>' +
       '<form id="agency-settings-form" class="form-grid"><label>Department name<input class="field" name="name" required maxlength="80" value="' + esc(agency.name) + '"></label>' +
       '<label>Discord invite code or link<input class="field" name="discordInviteUrl" maxlength="120" value="' + esc(agency.discord_invite_url || "") + '" placeholder="discord.gg/example"></label>' +
@@ -260,7 +328,7 @@ function renderAgencies() {
     '<section class="panel agency-roster-panel"><div class="panel-heading"><div><h2>Department roster</h2><p>Rank visibility is limited to this department workspace.</p></div><span class="pill" id="roster-status">Loading roster…</span></div>' +
     '<div class="agency-stat-grid"><div class="agency-stat"><span>Active members</span><strong id="agency-active-count">—</strong></div><div class="agency-stat"><span>Other status</span><strong id="agency-other-count">—</strong></div><div class="agency-stat"><span>Ranks</span><strong id="agency-role-count">—</strong></div></div>' +
     '<div id="agency-members" class="agency-roster-groups"><div class="loading">Loading roster…</div></div></section>' +
-    '<section class="panel"><div class="panel-heading"><div><h2>Applications</h2><p>Build several application forms, assign a review channel to each one, and publish Discord panels for applicants.</p></div><button class="button button-secondary" data-tab="applications">Manage applications</button></div><div class="agency-stat">Up to five forms per department · up to twenty questions per form · review submissions in the portal and Discord</div></section>' +
+    '<section class="panel"><div class="panel-heading"><div><h2>Applications</h2><p>Build several application forms, assign a review channel to each one, and publish a separate Discord panel to a channel you choose for each form.</p></div><button class="button button-secondary" data-tab="applications">Manage applications</button></div><div class="agency-stat">Up to five forms per department · up to twenty questions per form · each panel and review channel can be configured separately</div></section>' +
     '<div class="agency-management-grid"><section class="panel"><div class="panel-heading"><div><h2>Rank hierarchy</h2><p>Set custom rank names, order and permissions for each department role.</p></div></div><div id="agency-roles" class="agency-role-list"><div class="loading">Loading ranks…</div></div>' +
     '<form id="create-role-form" class="agency-role-form"><strong>Add a rank</strong><div class="form-grid"><label>Rank name<input class="field" name="name" required maxlength="60" placeholder="Sergeant"></label><label>Rank level<input class="field" type="number" name="level" min="0" max="99" value="10" required><small>Higher numbers appear higher in the roster.</small></label></div>' +
     permissionGroupsHtml(agencyRolePermissionSets, [], "permissions") +
@@ -339,6 +407,7 @@ function bindViewEvents() {
   });
   const createAgency = $("create-agency-form");
   if (createAgency) createAgency.addEventListener("submit", createAgencySubmit);
+  if ($("platform-role-config")) loadPlatformRoleConfig();
   const createRole = $("create-role-form");
   if (createRole) createRole.addEventListener("submit", createRoleSubmit);
   const addMember = $("add-member-form");
@@ -400,7 +469,7 @@ async function loadAgencyDetails() {
     const discordPanel = $("agency-discord-panel");
     if (createRoleForm) createRoleForm.hidden = !canManageRoles;
     if (addMemberForm) addMemberForm.hidden = !canManageMembers;
-    if (settingsForm) settingsForm.hidden = !state.platformOwner;
+    if (settingsForm) settingsForm.hidden = !hasPlatformPermission("agencies.manage");
     if (discordPanel) discordPanel.hidden = !canManageRoles;
     if (canManageRoles) loadAgencyDiscordConfig(agencyId);
     if (settingsForm) settingsForm.addEventListener("submit", saveAgencySettingsSubmit);
@@ -709,7 +778,7 @@ async function loadApplications() {
       channels.map(channel => '<option value="' + esc(channel.id) + '"' + (String(channel.id) === String(form?.denied_channel_id || "") ? " selected" : "") + '># ' + esc(channel.name) + '</option>').join("") +
       '</select><small>Optional destination for denied application records.</small></label><label>Panel channel<select class="field" data-application-panel-channel><option value="">Choose a channel</option>' +
       channels.map(channel => '<option value="' + esc(channel.id) + '"' + (String(channel.id) === String(form?.panel_channel_id || "") ? " selected" : "") + '># ' + esc(channel.name) + '</option>').join("") +
-      '</select><small>The embed with the Start application button will be posted here.</small></label></div>' +
+      '</select><small>This form has its own embed and Start application button. Choose the announcement channel for this department form.</small></label></div>' +
       '<details class="application-settings"><summary>Applicant roles and review access</summary><p>Choose who may review this form and which Discord roles change as an application is submitted and decided.</p>' +
       '<div class="application-role-grid">' + roleSelect("Application managers", "manager_roles", "Members with these roles may review this form.") +
       roleSelect("Required roles", "required_roles", "Applicants must have the selected role or roles to apply.") +
@@ -732,7 +801,7 @@ async function loadApplications() {
     if (form) {
       formHtml += '<form id="application-config" class="compact-form" data-form-id="' + esc(form.id) + '"><div class="application-config-heading"><div><strong>Configure application</strong><small>Give members a clear path to apply. They will answer each question in a private Discord DM.</small></div><span class="pill ' + (Number(form.is_open) === 1 ? 'pill-open' : 'pill-closed') + '">' + (Number(form.is_open) === 1 ? 'Accepting' : 'Closed') + '</span></div>' +
         '<div class="application-config-grid"><div class="application-form-settings-grid"><label>Application name<input class="field" name="title" maxlength="100" value="' + esc(form.title || "Agency application") + '" required></label>' +
-        '<label class="application-description-field">Instructions<textarea class="field" name="description" rows="3" maxlength="1000" placeholder="Explain who should apply and what to expect">' + esc(form.description || "") + '</textarea></label></div>' + channelSettings + '</div>' +
+        '<label class="application-description-field">Panel and applicant instructions<textarea class="field" name="description" rows="3" maxlength="1000" placeholder="Shown in the panel and before the first DM question">' + esc(form.description || "") + '</textarea><small>This text appears in the Discord embed and is repeated in the private application DM.</small></label></div>' + channelSettings + '</div>' +
         '<div class="application-question-builder"><div class="panel-heading"><div><strong>Questions <span id="application-question-count">' + questions.length + '/20</span></strong><p>Drag the grip to reorder. Mark only essential questions as required.</p></div><button class="button button-small" type="button" id="add-application-question">＋ Add question</button></div><div id="application-question-list">' + (questions.length ? questions : [{ type: "short_text", required: false }]).map((question,index) => renderApplicationQuestionEditor(question, discordRoles,index)).join("") + '</div></div>' +
         '<label class="toggle application-open-toggle"><input type="checkbox" name="isOpen"' + (Number(form.is_open) === 1 ? " checked" : "") + '> Accept applications <small>When closed, the Discord panel remains visible but cannot start new applications.</small></label>' +
         '<div class="form-actions"><button class="button button-secondary">Save form</button><button class="button button-primary" type="button" id="publish-application-panel"' + (Number(form.is_open) !== 1 ? " disabled" : "") + '>Post/update Discord panel</button>' +
@@ -1630,6 +1699,7 @@ async function boot() {
       const access = await api("/api/v1/government/access");
       state.platformAdmin = Boolean(access.platformAdmin);
       state.platformOwner = Boolean(access.platformOwner);
+      state.platformPermissions = Array.isArray(access.platformPermissions) ? access.platformPermissions.map(String) : [];
       $("account-label").textContent = me.account?.roblox_username || "Verified official";
       $("account-state").textContent = "VERIFIED";
     } catch (error) {

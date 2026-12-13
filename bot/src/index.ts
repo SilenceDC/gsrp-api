@@ -16,6 +16,7 @@ interface Env {
   TURSO_DATABASE_URL?: string;
   TURSO_AUTH_TOKEN?: string;
   VERIFY_SESSIONS: KVNamespace;
+  APPLICATION_GATEWAY?: ApplicationGatewayNamespace;
 }
 
 type Interaction = {
@@ -37,6 +38,17 @@ type Interaction = {
 };
 
 type WorkerExecutionContext = { waitUntil(promise: Promise<unknown>): void };
+interface ApplicationGatewayStub { fetch(input: Request | string, init?: RequestInit): Promise<Response> }
+interface ApplicationGatewayNamespace { idFromName(name: string): unknown; get(id: unknown): ApplicationGatewayStub }
+interface ApplicationGatewayStorage {
+  get<T = unknown>(key: string): Promise<T | undefined>;
+  put<T = unknown>(key: string, value: T): Promise<void>;
+  delete(key: string): Promise<boolean>;
+  list<T = unknown>(options?: { prefix?: string }): Promise<Map<string, T>>;
+  setAlarm(time: number): Promise<void>;
+  deleteAlarm(): Promise<void>;
+}
+interface ApplicationGatewayState { storage: ApplicationGatewayStorage }
 
 type VerificationSession = {
   discordId: string;
@@ -299,7 +311,7 @@ async function handlePersonnelInteraction(interaction: Interaction, env: Env, ct
 }
 
 type ApplicationQuestion = { id: string; label: string; type?: string; required?: boolean; options?: string[] };
-type ApplicationSession = { formId: string; agencyId: string; agencyName: string; title: string; guildId: string; applicantId: string; questions: ApplicationQuestion[]; index: number; answers: Record<string, string>; createdAt: number };
+type ApplicationSession = { formId: string; agencyId: string; agencyName: string; title: string; description?: string; guildId: string; applicantId: string; questions: ApplicationQuestion[]; index: number; answers: Record<string, string>; createdAt: number };
 function applicationSessionKey(id: string) { return `apply:${id}`; }
 function parseApplicationRoleIds(value:unknown):string[]{try{const parsed=JSON.parse(String(value??"[]"));return Array.isArray(parsed)?parsed.map(String).filter(roleId=>/^\d{17,20}$/.test(roleId)):[];}catch{return [];}}
 function applicationRoleRuleMatches(roleIds:string[],memberRoles:Set<string>,mode:unknown):boolean{return !roleIds.length||(String(mode)==="any"?roleIds.some(roleId=>memberRoles.has(roleId)):roleIds.every(roleId=>memberRoles.has(roleId)));}
@@ -307,23 +319,46 @@ function actionRow(component: unknown) { return { type: 1, components: [componen
 function answerPrompt(sessionId: string, session: ApplicationSession) {
   const question = session.questions[session.index];
   const count = session.questions.length;
-  if(question.type==="role_select"){
-    const options=(question.options??[]).slice(0,25).map(value=>{const [id,...name]=value.split("|");return {label:(name.join("|")||id).slice(0,100),value:id};});
-    return {content:`**${session.title} · Question ${session.index+1}/${count}**\n${question.label}${question.required?" · Required":" · Optional"}`,components:[actionRow({type:3,custom_id:`apply:choice:${sessionId}`,placeholder:"Choose a Discord role",min_values:1,max_values:1,options}),...(!question.required?[actionRow({type:2,style:2,label:"Skip",custom_id:`apply:skip:${sessionId}`})]:[])]};
+  const heading = `**${session.title} · Question ${session.index + 1}/${count}**\n${question.label}${question.required ? " · Required" : " · Optional"}`;
+  const stop = actionRow({ type: 2, style: 4, label: "Stop application", custom_id: `apply:stop:${sessionId}` });
+  const optionalHint = question.required ? "" : " Reply **skip** to leave this optional answer blank.";
+  if (question.type === "role_select") {
+    const options = (question.options ?? []).slice(0, 25).map(value => {
+      const [roleId, ...name] = value.split("|");
+      return (name.join("|") || roleId).slice(0, 45);
+    });
+    return { content: `${heading}\n\nAvailable roles:\n${options.map((name, index) => `${index + 1}. ${name}`).join("\n")}\n\nReply with a role number or its full name.${optionalHint} Type **stop** at any time to cancel the application.`, components: [stop] };
   }
   const choices = question.type === "yes_no" ? ["Yes", "No"] : question.options;
   if ((question.type === "choice" || question.type === "yes_no") && choices?.length) {
-    return { content: `**${session.title} · Question ${session.index + 1}/${count}**\n${question.label}${question.required ? " · Required" : " · Optional"}`, components: [actionRow({ type: 3, custom_id: `apply:choice:${sessionId}`, placeholder: "Choose an answer", min_values: 1, max_values: 1, options: choices.slice(0, 25).map((label, index) => ({ label: label.slice(0, 100), value: String(index) })) }), ...(!question.required ? [actionRow({ type: 2, style: 2, label: "Skip", custom_id: `apply:skip:${sessionId}` })] : [])] };
+    const listedChoices = choices.slice(0, 25).map((choice, index) => `${index + 1}. ${choice.slice(0, 45)}`).join("\n");
+    return { content: `${heading}\n\nOptions:\n${listedChoices}\n\nReply with an option number or its full text.${optionalHint} Type **stop** at any time to cancel the application.`, components: [stop] };
   }
-  return { content: `**${session.title} · Question ${session.index + 1}/${count}**\n${question.label}${question.required ? " · Required" : " · Optional"}`, components: [actionRow({ type: 2, style: 1, label: "Write answer", custom_id: `apply:answer:${sessionId}` }), ...(!question.required ? [actionRow({ type: 2, style: 2, label: "Skip", custom_id: `apply:skip:${sessionId}` })] : [])] };
+  return { content: `${heading}\n\nType your answer in this DM and send it.${optionalHint} Type **stop** at any time to cancel the application.`, components: [stop] };
 }
-async function dmUser(env: Env, userId: string, message: Record<string, unknown>): Promise<void> {
+async function openDmChannel(env: Env, userId: string): Promise<string> {
   if (!env.DISCORD_BOT_TOKEN) throw new Error("Discord messaging is not configured.");
   const dm = await fetch("https://discord.com/api/v10/users/@me/channels", { method: "POST", headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ recipient_id: userId }) });
   if (!dm.ok) throw new Error("I could not start a DM. Please allow direct messages from server members and try /apply again.");
   const channel = await dm.json() as { id: string };
-  const sent = await fetch(`https://discord.com/api/v10/channels/${channel.id}/messages`, { method: "POST", headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ ...message, allowed_mentions: { parse: [] } }) });
+  return channel.id;
+}
+async function sendDmMessage(env: Env, channelId: string, message: Record<string, unknown>): Promise<void> {
+  const sent = await fetch(`https://discord.com/api/v10/channels/${channelId}/messages`, { method: "POST", headers: { authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ ...message, allowed_mentions: { parse: [] } }) });
   if (!sent.ok) throw new Error("Discord could not send the application DM. Check that the bot can send direct messages.");
+}
+async function dmUser(env: Env, userId: string, message: Record<string, unknown>): Promise<string> {
+  const channelId = await openDmChannel(env, userId);
+  await sendDmMessage(env, channelId, message);
+  return channelId;
+}
+async function applicationGatewayRequest(env: Env, path: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  if (!env.APPLICATION_GATEWAY) throw new Error("Private DM replies are not available yet. Ask an administrator to deploy the current bot update.");
+  const id = env.APPLICATION_GATEWAY.idFromName("active-application-dms");
+  const response = await env.APPLICATION_GATEWAY.get(id).fetch("https://application-gateway.internal" + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const result = await response.json() as Record<string, unknown>;
+  if (!response.ok) throw new Error(String(result.error || "The application DM service is unavailable. Try again shortly."));
+  return result;
 }
 async function updateApplicationDiscordRoles(env:Env,guildId:string,discordId:string,addRoleIds:unknown,removeRoleIds:unknown):Promise<boolean>{
  if(!env.DISCORD_BOT_TOKEN||!guildId)return false;
@@ -345,7 +380,7 @@ async function startApplication(interaction: Interaction, env: Env, discordId: s
   const db = createClient({ url: env.TURSO_DATABASE_URL, authToken: env.TURSO_AUTH_TOKEN });
   let session: ApplicationSession;
   try {
-    const result = await db.execute({ sql: `SELECT f.id AS form_id,f.agency_id,f.title,f.questions_json,a.name AS agency_name,f.is_open,f.review_guild_id,f.review_channel_id,f.cooldown_days,f.required_roles_json,f.restricted_roles_json,f.required_roles_match,f.restricted_roles_match
+    const result = await db.execute({ sql: `SELECT f.id AS form_id,f.agency_id,f.title,f.description,f.questions_json,a.name AS agency_name,f.is_open,f.review_guild_id,f.review_channel_id,f.cooldown_days,f.required_roles_json,f.restricted_roles_json,f.required_roles_match,f.restricted_roles_match
       FROM agency_application_templates f JOIN agencies a ON a.id=f.agency_id
       LEFT JOIN agency_discord_channels c ON c.agency_id=a.id AND c.guild_id=? AND c.event_type='application'
       WHERE f.${selectionType === "agency" ? "agency_id" : "id"}=? AND f.is_open=1 AND a.agency_status='active'
@@ -387,27 +422,38 @@ async function startApplication(interaction: Interaction, env: Env, discordId: s
       if(allowedRoleIds.some(roleId=>!names.has(roleId)))throw new Error("A role option in this application no longer exists. Ask the department to update the form.");
       questions=questions.map(question=>question.type==="role_select"?{...question,options:(question.options??[]).map(roleId=>roleId+"|"+names.get(roleId))}:question);
     }
-    session = { formId: String(row.form_id), agencyId: String(row.agency_id), agencyName: String(row.agency_name), title: String(row.title), guildId: interaction.guild_id, applicantId: discordId, questions, index: 0, answers: {}, createdAt: Date.now() };
+    session = { formId: String(row.form_id), agencyId: String(row.agency_id), agencyName: String(row.agency_name), title: String(row.title), description: String(row.description ?? ""), guildId: interaction.guild_id, applicantId: discordId, questions, index: 0, answers: {}, createdAt: Date.now() };
   } finally { db.close(); }
   const sessionId = randomHex(12).toLowerCase();
-  await env.VERIFY_SESSIONS.put(applicationSessionKey(sessionId), JSON.stringify(session), { expirationTtl: 7200 });
-  const firstQuestion = answerPrompt(sessionId, session);
-  await dmUser(env, discordId, { ...firstQuestion, content: `**${session.agencyName}** · ${session.title}\nYour answers are private.\n\n${firstQuestion.content}` });
+  const sessionKey = applicationSessionKey(sessionId);
+  await env.VERIFY_SESSIONS.put(sessionKey, JSON.stringify(session), { expirationTtl: 7200 });
+  try {
+    const channelId = await openDmChannel(env, discordId);
+    await applicationGatewayRequest(env, "/sessions/start", { sessionId, applicantId: discordId, channelId, expiresAt: Date.now() + 7200000 });
+    const firstQuestion = answerPrompt(sessionId, session);
+    await sendDmMessage(env, channelId, { ...firstQuestion, content: `**${session.agencyName}** · ${session.title}\nYour answers are private.${session.description ? `\n\n${session.description}` : ""}\n\n${firstQuestion.content}` });
+  } catch (error) {
+    await env.VERIFY_SESSIONS.delete(sessionKey);
+    await applicationGatewayRequest(env, "/sessions/stop", { sessionId }).catch(() => {});
+    throw error;
+  }
 }
-async function saveApplicationAnswer(interaction: Interaction, env: Env, sessionId: string, answer: string | null): Promise<string> {
+async function saveApplicationAnswer(env: Env, sessionId: string, answer: string | null, gateway?: ApplicationGateway): Promise<string> {
   const key = applicationSessionKey(sessionId);
   const raw = await env.VERIFY_SESSIONS.get(key);
   if (!raw) throw new Error("This application session expired. Run /apply again to restart.");
   const session = JSON.parse(raw) as ApplicationSession;
   const question = session.questions[session.index];
   const answerText = (answer ?? "").trim();
-  if (question.required && !answerText) throw new Error("This question needs an answer. Use Write answer to continue.");
+  if (question.required && !answerText) throw new Error("This question needs an answer. Type a response here to continue.");
   if (answerText.length > 1800) throw new Error("Please keep each answer under 1,800 characters.");
   session.answers[question.id] = answerText;
   session.index++;
   if (session.index < session.questions.length) {
     await env.VERIFY_SESSIONS.put(key, JSON.stringify(session), { expirationTtl: 7200 });
     await dmUser(env, session.applicantId, answerPrompt(sessionId, session));
+    if (gateway) await gateway.touchSession(sessionId);
+    else await applicationGatewayRequest(env, "/sessions/touch", { sessionId }).catch(() => {});
     return `Saved. Check your DMs for question ${session.index + 1}.`;
   }
   if (!env.TURSO_DATABASE_URL || !env.TURSO_AUTH_TOKEN) throw new Error("The application database is unavailable right now.");
@@ -472,6 +518,8 @@ async function saveApplicationAnswer(interaction: Interaction, env: Env, session
     if (!posted.ok) throw new Error("Your answers were saved, but Discord could not post them to the review channel. Ask an agency administrator to check the bot's channel permissions.");
   }
   await env.VERIFY_SESSIONS.delete(key);
+  if (gateway) await gateway.removeSession(sessionId);
+  else await applicationGatewayRequest(env, "/sessions/stop", { sessionId }).catch(() => {});
   await dmUser(env, session.applicantId, { content: `Your **${session.title}** for **${session.agencyName}** was submitted for review. The department will contact you after reviewing it.` });
   return `Application submitted for **${session.agencyName}** and sent to its review channel.`;
 }
@@ -509,9 +557,23 @@ async function handleApplicationInteraction(interaction: Interaction, env: Env, 
     ctx.waitUntil((async () => { try { await startApplication(interaction, env, discordId, formId); await editOriginal(interaction, "I sent you a DM to start the application."); } catch (error) { await editOriginal(interaction, error instanceof Error ? error.message : "Could not start the application."); } })());
     return json({ type: 6 });
   }
-  const match = customId.match(/^apply:(next|answer|choice|skip):([a-f0-9]{24})$/);
+  const match = customId.match(/^apply:(next|answer|choice|skip|stop):([a-f0-9]{24})$/);
   if (!match) return json(response("Unknown application action."));
   const [, action, sessionId] = match;
+  if (interaction.type === 3 && action === "stop") {
+    const raw = await env.VERIFY_SESSIONS.get(applicationSessionKey(sessionId));
+    if (!raw) return json(response("This application session expired."));
+    if ((JSON.parse(raw) as ApplicationSession).applicantId !== discordId) return json(response("This application belongs to another Discord account."));
+    ctx.waitUntil((async () => {
+      try {
+        await env.VERIFY_SESSIONS.delete(applicationSessionKey(sessionId));
+        await applicationGatewayRequest(env, "/sessions/stop", { sessionId }).catch(() => {});
+        await dmUser(env, discordId, { content: "Your application has been stopped. You can start a new one any time." });
+        await editOriginal(interaction, "Application stopped.");
+      } catch (error) { await editOriginal(interaction, error instanceof Error ? error.message : "Could not stop the application."); }
+    })());
+    return json({ type: 5, data: { flags: 64 } });
+  }
   if (interaction.type === 3 && action === "next") {
     const raw = await env.VERIFY_SESSIONS.get(applicationSessionKey(sessionId));
     if (!raw) return json(response("This application session expired. Run /apply again to restart."));
@@ -535,7 +597,7 @@ async function handleApplicationInteraction(interaction: Interaction, env: Env, 
     if (!raw) return json(response("This application session expired. Run /apply again to restart."));
     if ((JSON.parse(raw) as ApplicationSession).applicantId !== discordId) return json(response("This application belongs to another Discord account."));
     const value = interaction.data?.components?.[0]?.components?.[0]?.value ?? "";
-    ctx.waitUntil((async () => { try { const result = await saveApplicationAnswer(interaction, env, textSessionId, value); await editOriginal(interaction, result); } catch (error) { await editOriginal(interaction, error instanceof Error ? error.message : "Could not save your answer."); } })());
+    ctx.waitUntil((async () => { try { const result = await saveApplicationAnswer(env, textSessionId, value); await editOriginal(interaction, result); } catch (error) { await editOriginal(interaction, error instanceof Error ? error.message : "Could not save your answer."); } })());
     return json({ type: 5, data: { flags: 64 } });
   }
   if (interaction.type === 3 && action === "choice") {
@@ -554,11 +616,11 @@ async function handleApplicationInteraction(interaction: Interaction, env: Env, 
       const answerIndex=Number(selection),choices=question?.type==="yes_no"?["Yes","No"]:question?.options;
       answer=choices?.[answerIndex];
     }
-    ctx.waitUntil((async () => { try { await saveApplicationAnswer(interaction, env, sessionId, answer ?? null); } catch (error) { await dmUser(env, discordId, { content: error instanceof Error ? error.message : "Could not save your answer." }); } })());
+    ctx.waitUntil((async () => { try { await saveApplicationAnswer(env, sessionId, answer ?? null); } catch (error) { await dmUser(env, discordId, { content: error instanceof Error ? error.message : "Could not save your answer." }); } })());
     return json({ type: 6 });
   }
   if (interaction.type === 3 && action === "skip") {
-    ctx.waitUntil((async () => { try { await saveApplicationAnswer(interaction, env, sessionId, ""); } catch (error) { await dmUser(env, discordId, { content: error instanceof Error ? error.message : "Could not skip this question." }); } })());
+    ctx.waitUntil((async () => { try { await saveApplicationAnswer(env, sessionId, ""); } catch (error) { await dmUser(env, discordId, { content: error instanceof Error ? error.message : "Could not skip this question." }); } })());
     return json({ type: 6 });
   }
   return json(response("Unknown application action."));
@@ -691,3 +753,323 @@ export default {
     return handleInteraction(interaction, env, ctx);
   }
 };
+
+type GatewayApplicationSession = { sessionId: string; applicantId: string; channelId: string; expiresAt: number };
+type GatewayPacket = { op?: number; d?: any; s?: number | null; t?: string | null };
+const APPLICATION_GATEWAY_RECONNECT_CHECK_MS = 10 * 60 * 1000;
+export class ApplicationGateway {
+  private socket: WebSocket | null = null;
+  private connecting: Promise<void> | null = null;
+  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private connectionTimeout: ReturnType<typeof setTimeout> | null = null;
+  private sequence: number | null = null;
+  private heartbeatAckPending = false;
+  private ready = false;
+  private resolveReady: (() => void) | null = null;
+  private rejectReady: ((error: Error) => void) | null = null;
+  private eventQueue: Promise<void> = Promise.resolve();
+  private reconnectDelay = 2000;
+
+  constructor(private state: ApplicationGatewayState, private env: Env) {}
+
+  async fetch(request: Request): Promise<Response> {
+    if (request.method !== "POST") return json({ ok: false, error: "Method not allowed." }, 405);
+    const path = new URL(request.url).pathname;
+    let body: Record<string, unknown> = {};
+    try { body = await request.json() as Record<string, unknown>; } catch {}
+    try {
+      if (path === "/sessions/start") {
+        const sessionId = String(body.sessionId ?? "");
+        const applicantId = String(body.applicantId ?? "");
+        const channelId = String(body.channelId ?? "");
+        const expiresAt = Number(body.expiresAt) || Date.now() + 7200000;
+        if (!/^[a-f0-9]{24}$/.test(sessionId) || !/^\d{17,20}$/.test(applicantId) || !/^\d{17,20}$/.test(channelId)) {
+          return json({ ok: false, error: "The application DM session is invalid." }, 400);
+        }
+        const current = await this.state.storage.list<GatewayApplicationSession>({ prefix: "session:" });
+        if ([...current.values()].some(session => session.applicantId === applicantId && session.sessionId !== sessionId && session.expiresAt > Date.now())) {
+          return json({ ok: false, error: "You already have an application in progress. Stop it before starting another." }, 409);
+        }
+        const session = { sessionId, applicantId, channelId, expiresAt };
+        await this.state.storage.put("session:" + sessionId, session);
+        await this.state.storage.put("channel:" + channelId, sessionId);
+        await this.scheduleExpiry();
+        await this.connectGateway();
+        return json({ ok: true, connected: true });
+      }
+      if (path === "/sessions/touch") {
+        const sessionId = String(body.sessionId ?? "");
+        await this.touchSession(sessionId);
+        await this.connectGateway();
+        return json({ ok: true });
+      }
+      if (path === "/sessions/stop") {
+        await this.removeSession(String(body.sessionId ?? ""));
+        return json({ ok: true });
+      }
+      return json({ ok: false, error: "Not Found" }, 404);
+    } catch (error) {
+      return json({ ok: false, error: error instanceof Error ? error.message : "The private application DM service is unavailable." }, 503);
+    }
+  }
+
+  private async connectGateway(): Promise<void> {
+    if (this.ready && this.socket?.readyState === WebSocket.OPEN) return;
+    if (this.connecting) return this.connecting;
+    if (!this.env.DISCORD_BOT_TOKEN) throw new Error("Discord bot messaging is not configured.");
+    this.sequence = null;
+    const connection = new Promise<void>((resolve, reject) => {
+      this.resolveReady = resolve;
+      this.rejectReady = reject;
+      let socket: WebSocket;
+      try {
+        socket = new WebSocket("wss://gateway.discord.gg/?v=10&encoding=json");
+      } catch {
+        reject(new Error("Could not connect to Discord for private application replies."));
+        return;
+      }
+      this.socket = socket;
+      this.connectionTimeout = setTimeout(() => {
+        if (this.ready) return;
+        this.rejectReady?.(new Error("Discord's private message connection took too long. Please try /apply again."));
+        this.rejectReady = null;
+        try { socket.close(4000, "Gateway connection timeout"); } catch {}
+      }, 15000);
+      socket.addEventListener("message", event => {
+        this.eventQueue = this.eventQueue.then(() => this.handleGatewayPacket(socket, String(event.data))).catch(() => {});
+      });
+      socket.addEventListener("close", () => {
+        if (this.socket !== socket) return;
+        this.handleGatewayClose();
+      });
+      socket.addEventListener("error", () => {
+        if (!this.ready) this.rejectReady?.(new Error("Discord's private message connection could not be opened."));
+      });
+    });
+    this.connecting = connection;
+    try { await connection; }
+    finally { if (this.connecting === connection) this.connecting = null; }
+  }
+
+  private async handleGatewayPacket(socket: WebSocket, raw: string): Promise<void> {
+    let packet: GatewayPacket;
+    try { packet = JSON.parse(raw) as GatewayPacket; } catch { return; }
+    if (typeof packet.s === "number") this.sequence = packet.s;
+    if (packet.op === 10) {
+      const interval = Math.max(1000, Number(packet.d?.heartbeat_interval) || 45000);
+      if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+      const sendHeartbeat = () => {
+        if (socket.readyState !== WebSocket.OPEN) return;
+        if (this.heartbeatAckPending) { try { socket.close(4000, "Heartbeat acknowledgement missing"); } catch {} return; }
+        this.heartbeatAckPending = true;
+        socket.send(JSON.stringify({ op: 1, d: this.sequence }));
+      };
+      this.heartbeatTimer = setInterval(sendHeartbeat, interval);
+      setTimeout(sendHeartbeat, Math.random() * interval);
+      socket.send(JSON.stringify({
+        op: 2,
+        d: {
+          token: this.env.DISCORD_BOT_TOKEN,
+          intents: 1 | (1 << 12),
+          properties: { os: "linux", browser: "gsrp-discord-worker", device: "gsrp-discord-worker" }
+        }
+      }));
+      return;
+    }
+    if (packet.op === 11) { this.heartbeatAckPending = false; return; }
+    if (packet.op === 1) {
+      if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ op: 1, d: this.sequence }));
+      return;
+    }
+    if (packet.op === 7) { try { socket.close(4000, "Discord requested reconnect"); } catch {} return; }
+    if (packet.op === 9) {
+      setTimeout(() => {
+        if (socket.readyState === WebSocket.OPEN) {
+          socket.send(JSON.stringify({
+            op: 2,
+            d: {
+              token: this.env.DISCORD_BOT_TOKEN,
+              intents: 1 | (1 << 12),
+              properties: { os: "linux", browser: "gsrp-discord-worker", device: "gsrp-discord-worker" }
+            }
+          }));
+        }
+      }, 1000);
+      return;
+    }
+    if (packet.op !== 0) return;
+    if (packet.t === "READY") {
+      this.ready = true;
+      this.reconnectDelay = 2000;
+      if (this.connectionTimeout) clearTimeout(this.connectionTimeout);
+      this.connectionTimeout = null;
+      this.resolveReady?.();
+      this.resolveReady = null;
+      this.rejectReady = null;
+      return;
+    }
+    if (packet.t === "MESSAGE_CREATE") await this.handleDirectMessage(packet.d);
+  }
+
+  private handleGatewayClose(): void {
+    this.ready = false;
+    this.socket = null;
+    this.heartbeatAckPending = false;
+    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+    this.heartbeatTimer = null;
+    if (this.connectionTimeout) clearTimeout(this.connectionTimeout);
+    this.connectionTimeout = null;
+    this.rejectReady?.(new Error("Discord's private message connection closed."));
+    this.rejectReady = null;
+    this.resolveReady = null;
+    void this.scheduleExpiry().then(async () => {
+      const sessions = await this.state.storage.list<GatewayApplicationSession>({ prefix: "session:" });
+      if (sessions.size) {
+        const delay = this.reconnectDelay;
+        this.reconnectDelay = Math.min(30000, this.reconnectDelay * 2);
+        await this.state.storage.setAlarm(Date.now() + delay);
+      }
+    }).catch(() => {});
+  }
+
+  private async handleDirectMessage(message: any): Promise<void> {
+    if (!message || message.guild_id || message.author?.bot) return;
+    const channelId = String(message.channel_id ?? "");
+    const applicantId = String(message.author?.id ?? "");
+    const sessionId = await this.state.storage.get<string>("channel:" + channelId);
+    if (!sessionId || !applicantId) return;
+    const gatewaySession = await this.state.storage.get<GatewayApplicationSession>("session:" + sessionId);
+    if (!gatewaySession || gatewaySession.expiresAt <= Date.now()) {
+      await this.removeSession(sessionId);
+      return;
+    }
+    if (gatewaySession.applicantId !== applicantId) return;
+    const messageId = String(message.id ?? "");
+    const lastMessageId = await this.state.storage.get<string>("last:" + channelId);
+    try { if (lastMessageId && messageId && BigInt(messageId) <= BigInt(lastMessageId)) return; } catch {}
+    if (messageId) await this.state.storage.put("last:" + channelId, messageId);
+    const answerText = String(message.content ?? "").trim();
+    if (!answerText) return;
+    const key = applicationSessionKey(sessionId);
+    const raw = await this.env.VERIFY_SESSIONS.get(key);
+    if (!raw) {
+      await this.removeSession(sessionId);
+      await dmUser(this.env, applicantId, { content: "This application expired. Use the department panel to start again." }).catch(() => {});
+      return;
+    }
+    const session = JSON.parse(raw) as ApplicationSession;
+    if (session.applicantId !== applicantId) return;
+    if (/^(stop|cancel|stop application|cancel application)$/i.test(answerText)) {
+      await this.env.VERIFY_SESSIONS.delete(key);
+      await this.removeSession(sessionId);
+      await dmUser(this.env, applicantId, { content: "Your application has been stopped. You can start a new one any time." }).catch(() => {});
+      return;
+    }
+    if (/^skip$/i.test(answerText)) {
+      if (session.questions[session.index]?.required) {
+        const prompt = answerPrompt(sessionId, session);
+        await dmUser(this.env, applicantId, { content: "This question is required. Type an answer or stop the application.\n\n" + prompt.content, components: prompt.components }).catch(() => {});
+        return;
+      }
+      try { await saveApplicationAnswer(this.env, sessionId, null, this); }
+      catch (error) {
+        const prompt = answerPrompt(sessionId, session);
+        await dmUser(this.env, applicantId, { content: (error instanceof Error ? error.message : "Could not skip this question.") + "\n\n" + prompt.content, components: prompt.components }).catch(() => {});
+      }
+      return;
+    }
+    const parsed = typedApplicationAnswer(session, answerText);
+    if (parsed.error) {
+      await dmUser(this.env, applicantId, { content: parsed.error + "\n\n" + answerPrompt(sessionId, session).content, components: answerPrompt(sessionId, session).components }).catch(() => {});
+      return;
+    }
+    try {
+      await saveApplicationAnswer(this.env, sessionId, parsed.answer ?? answerText, this);
+    } catch (error) {
+      const current = await this.env.VERIFY_SESSIONS.get(key);
+      if (!current) { await this.removeSession(sessionId); return; }
+      const currentSession = JSON.parse(current) as ApplicationSession;
+      const prompt = answerPrompt(sessionId, currentSession);
+      await dmUser(this.env, applicantId, { content: (error instanceof Error ? error.message : "Could not save your answer.") + "\n\n" + prompt.content, components: prompt.components }).catch(() => {});
+    }
+  }
+
+  private async scheduleExpiry(): Promise<void> {
+    const sessions = await this.state.storage.list<GatewayApplicationSession>({ prefix: "session:" });
+    let nearest = Number.MAX_SAFE_INTEGER;
+    for (const [key, session] of sessions) {
+      if (session.expiresAt <= Date.now()) {
+        await this.state.storage.delete(key);
+        if (await this.state.storage.get<string>("channel:" + session.channelId) === session.sessionId) await this.state.storage.delete("channel:" + session.channelId);
+      } else nearest = Math.min(nearest, session.expiresAt);
+    }
+    if (nearest === Number.MAX_SAFE_INTEGER) {
+      await this.state.storage.deleteAlarm();
+      if (this.socket) {
+        const socket = this.socket;
+        this.socket = null;
+        this.ready = false;
+        if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+        this.heartbeatTimer = null;
+        try { socket.close(1000, "No active applications"); } catch {}
+      }
+    } else await this.state.storage.setAlarm(Math.min(nearest, Date.now() + APPLICATION_GATEWAY_RECONNECT_CHECK_MS));
+  }
+
+  async touchSession(sessionId: string): Promise<void> {
+    if (!/^[a-f0-9]{24}$/.test(sessionId)) throw new Error("Application session not found.");
+    const session = await this.state.storage.get<GatewayApplicationSession>("session:" + sessionId);
+    if (!session) throw new Error("Application session expired. Start again from the department panel.");
+    session.expiresAt = Date.now() + 7200000;
+    await this.state.storage.put("session:" + sessionId, session);
+    await this.scheduleExpiry();
+  }
+
+  async removeSession(sessionId: string): Promise<void> {
+    if (!sessionId) return;
+    const session = await this.state.storage.get<GatewayApplicationSession>("session:" + sessionId);
+    await this.state.storage.delete("session:" + sessionId);
+    if (session && await this.state.storage.get<string>("channel:" + session.channelId) === sessionId) {
+      await this.state.storage.delete("channel:" + session.channelId);
+    }
+    await this.scheduleExpiry();
+  }
+
+  async alarm(): Promise<void> {
+    await this.scheduleExpiry();
+    const sessions = await this.state.storage.list<GatewayApplicationSession>({ prefix: "session:" });
+    if (!sessions.size) return;
+    try { await this.connectGateway(); }
+    catch {
+      const delay = this.reconnectDelay;
+      this.reconnectDelay = Math.min(30000, this.reconnectDelay * 2);
+      await this.state.storage.setAlarm(Date.now() + delay);
+    }
+  }
+}
+
+function typedApplicationAnswer(session: ApplicationSession, answer: string): { answer?: string; error?: string } {
+  const question = session.questions[session.index];
+  if (!question) return { error: "This application is already complete." };
+  if (question.type === "role_select") {
+    const roles = (question.options ?? []).slice(0, 25).map(value => {
+      const [id, ...name] = value.split("|");
+      return { id, name: name.join("|") || id };
+    });
+    const text = answer.trim();
+    const roleMention = text.match(/^<@&(\d{17,20})>$/)?.[1];
+    const index = /^\d+$/.test(text) ? Number(text) - 1 : -1;
+    const selected = roles.find(role => role.id === roleMention) || (index >= 0 ? roles[index] : undefined) ||
+      roles.find(role => role.name.toLowerCase() === text.toLowerCase());
+    if (!selected) return { error: "Reply with one of the listed role names or its number." };
+    return { answer: "<@&" + selected.id + ">" };
+  }
+  if (question.type === "choice" || question.type === "yes_no") {
+    const choices = question.type === "yes_no" ? ["Yes", "No"] : question.options ?? [];
+    const index = /^\d+$/.test(answer.trim()) ? Number(answer.trim()) - 1 : -1;
+    const selected = index >= 0 ? choices[index] : choices.find(choice => choice.toLowerCase() === answer.trim().toLowerCase());
+    if (!selected) return { error: "Reply with one of the listed option numbers or its full text." };
+    return { answer: selected };
+  }
+  return { answer };
+}

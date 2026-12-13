@@ -25,7 +25,8 @@ try {
     "government_documents", "government_document_versions",
     "government_document_comments", "government_document_approvals",
     "agency_application_forms", "agency_application_templates", "agency_application_template_panels",
-    "agency_applications", "agency_application_panels", "agency_personnel_actions"
+    "agency_applications", "agency_application_panels", "agency_personnel_actions",
+    "government_platform_role_permissions"
   ];
   const missing = required.filter((name) => !tableNames.has(name));
   must(missing.length === 0, "Missing migrated tables: " + missing.join(", "));
