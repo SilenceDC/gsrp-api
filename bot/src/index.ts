@@ -325,13 +325,14 @@ function answerPrompt(sessionId: string, session: ApplicationSession) {
   if (question.type === "role_select") {
     const options = (question.options ?? []).slice(0, 25).map(value => {
       const [roleId, ...name] = value.split("|");
-      return name.join("|") || roleId;
+      return (name.join("|") || roleId).slice(0, 45);
     });
-    return { content: `${heading}\n\nAvailable roles:\n${options.map((name, index) => `${index + 1}. ${name}`).join("\n")}\n\nType the role name or its number and send it here.${optionalHint} Type **stop** at any time to cancel the application.`, components: [stop] };
+    return { content: `${heading}\n\nAvailable roles:\n${options.map((name, index) => `${index + 1}. ${name}`).join("\n")}\n\nReply with a role number or its full name.${optionalHint} Type **stop** at any time to cancel the application.`, components: [stop] };
   }
   const choices = question.type === "yes_no" ? ["Yes", "No"] : question.options;
   if ((question.type === "choice" || question.type === "yes_no") && choices?.length) {
-    return { content: `${heading}\n\nOptions: ${choices.join(" · ")}\nType one option exactly and send it here.${optionalHint} Type **stop** at any time to cancel the application.`, components: [stop] };
+    const listedChoices = choices.slice(0, 25).map((choice, index) => `${index + 1}. ${choice.slice(0, 45)}`).join("\n");
+    return { content: `${heading}\n\nOptions:\n${listedChoices}\n\nReply with an option number or its full text.${optionalHint} Type **stop** at any time to cancel the application.`, components: [stop] };
   }
   return { content: `${heading}\n\nType your answer in this DM and send it.${optionalHint} Type **stop** at any time to cancel the application.`, components: [stop] };
 }
@@ -1065,8 +1066,9 @@ function typedApplicationAnswer(session: ApplicationSession, answer: string): { 
   }
   if (question.type === "choice" || question.type === "yes_no") {
     const choices = question.type === "yes_no" ? ["Yes", "No"] : question.options ?? [];
-    const selected = choices.find(choice => choice.toLowerCase() === answer.trim().toLowerCase());
-    if (!selected) return { error: "Reply with one of these options: " + choices.join(" · ") + "." };
+    const index = /^\d+$/.test(answer.trim()) ? Number(answer.trim()) - 1 : -1;
+    const selected = index >= 0 ? choices[index] : choices.find(choice => choice.toLowerCase() === answer.trim().toLowerCase());
+    if (!selected) return { error: "Reply with one of the listed option numbers or its full text." };
     return { answer: selected };
   }
   return { answer };
