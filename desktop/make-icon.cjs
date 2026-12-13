@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const size = 64;
+const size = 256;
 const rowBytes = size * 4;
 const xorBytes = rowBytes * size;
 const andRowBytes = Math.ceil(size / 32) * 4;
@@ -14,8 +14,8 @@ const buffer = Buffer.alloc(iconBytes);
 buffer.writeUInt16LE(0, 0);
 buffer.writeUInt16LE(1, 2);
 buffer.writeUInt16LE(1, 4);
-buffer.writeUInt8(size, 6);
-buffer.writeUInt8(size, 7);
+buffer.writeUInt8(0, 6);
+buffer.writeUInt8(0, 7);
 buffer.writeUInt8(0, 8);
 buffer.writeUInt8(0, 9);
 buffer.writeUInt16LE(1, 10);
@@ -46,12 +46,12 @@ for (let y = 0; y < size; y++) {
     const dx = x - size / 2;
     const dy = y - size / 2;
     const distance = Math.sqrt(dx * dx + dy * dy);
-    if (distance <= 30) putPixel(x, y, 35, 101, 161);
-    if (distance >= 12 && distance <= 17 && !(x > 34 && y < 28)) putPixel(x, y, 245, 250, 255);
-    if (x >= 31 && x <= 48 && y >= 29 && y <= 34) putPixel(x, y, 245, 250, 255);
+    if (distance <= 122) putPixel(x, y, 35, 101, 161);
+    if (distance >= 48 && distance <= 68 && !(x > 142 && y < 112)) putPixel(x, y, 245, 250, 255);
+    if (x >= 124 && x <= 192 && y >= 116 && y <= 140) putPixel(x, y, 245, 250, 255);
   }
 }
 
 const iconPath = path.join(__dirname, "icon.ico");
 fs.writeFileSync(iconPath, buffer);
-console.log("Generated " + iconPath);
+console.log("Generated " + iconPath + " (" + size + "x" + size + ")");
