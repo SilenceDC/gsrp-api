@@ -30,8 +30,14 @@ const required = [
   'Close incident',
   'postalCode',
   'streetName',
-  'if(!incident.postalCode&&!incident.streetName)',
-  'Enter a postal code or street name for the incident location.',
+  'if(!incident.postalCode&&!incident.streetName&&(!Number.isFinite(incident.coordinateX)||!Number.isFinite(incident.coordinateZ)))',
+  'Add a postal code, street name, or map location.',
+  'id="duty-controls"',
+  'data-duty-status="available"',
+  'data-duty-status="busy"',
+  'data-duty-status="off-duty"',
+  'id="quick-traffic-stop"',
+  'async function saveDutyStatus(status)',
   'id="close-incident"',
   'ERLC_MAP_PIXELS = 5355',
   'ERLC_MAP_SOURCE_PIXELS = 29700',
@@ -73,6 +79,8 @@ if (!api.includes("const LIVE_CACHE_SECONDS = 5;") ||
   missing.push("API uses adaptive ER:LC refresh and respects cooldowns");
 }
 if (!api.includes("postal_code") || !api.includes("street_name") || !api.includes("coordinate_x") || !api.includes("coordinate_z")) missing.push("API persists incident postal, street and world-coordinate fields");
+if (!api.includes("incident_type") || !api.includes("CAD_INCIDENT_TYPES")) missing.push("API stores and validates incident types");
+if (!api.includes("async function cadUnitStatus")) missing.push("API stores verified unit availability in KV");
 const present = forbidden.filter(value => html.includes(value));
 if (missing.length) throw new Error("CAD is missing required live features: " + missing.join(", "));
 if (present.length) throw new Error("CAD still contains removed demo/selector content: " + present.join(", "));

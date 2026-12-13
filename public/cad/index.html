@@ -7,7 +7,7 @@
 <title>GSRP Government CAD</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap');
-:root{color-scheme:dark;--bg:#090b0c;--panel:#111415;--panel2:#171b1b;--line:#292e2d;--muted:#929c99;--text:#eef2f0;--blue:#00bd8b;--green:#21c998;--amber:#eab45b;--red:#ef626e;font-family:'DM Sans',system-ui,sans-serif}
+:root{color-scheme:dark;--bg:#090b0c;--panel:#111415;--panel2:#171b1b;--line:#292e2d;--muted:#929c99;--text:#eef2f0;--blue:#55a5ff;--green:#55a5ff;--amber:#eab45b;--red:#ef626e;font-family:'DM Sans',system-ui,sans-serif}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);min-height:100vh}button,input{font:inherit}button{cursor:pointer}a{color:inherit;text-decoration:none}
 .shell{min-height:100vh;display:grid;grid-template-columns:230px minmax(0,1fr);transition:grid-template-columns .18s ease}.shell.sidebar-collapsed{grid-template-columns:76px minmax(0,1fr)}.sidebar{background:#0d1726;border-right:1px solid var(--line);padding:16px 14px;display:flex;flex-direction:column;gap:20px;position:sticky;top:0;height:100vh}
 .brand{display:flex;align-items:center;gap:11px;padding:0 10px}.brand-mark{width:48px;height:48px;display:grid;place-items:center;flex:none}.brand-logo{width:48px;height:48px;object-fit:contain;display:block}.sidebar-toggle{width:36px;height:36px;margin-left:auto;border:1px solid #2d445d;background:#13243a;color:#cfe2f5;border-radius:8px;display:grid;place-items:center}.sidebar-toggle:hover{background:#1b3653}.sidebar-toggle svg{width:18px;height:18px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round}.brand-name{font:800 16px Manrope,sans-serif;letter-spacing:.08em}.brand-sub{font-size:9px;color:#8da4be;letter-spacing:.17em;margin-top:3px}
@@ -110,6 +110,49 @@ body{background:#090b0c;color:#edf1ef}
 @media(max-width:760px){.shell,.shell.sidebar-collapsed{grid-template-columns:56px minmax(0,1fr)}.sidebar{padding:10px 5px}.sidebar-toggle{width:30px;height:30px}.nav button,.nav-home,.admin-nav-link{width:44px;height:42px}.content{padding:12px 10px 22px}.topbar{padding:0 11px}.ops-dashboard{display:grid;grid-template-columns:1fr}.overview-map-card,.quick-dispatch-card,.overview-groups-card,.overview-incidents-card,.overview-units-card,.overview-calls-card{grid-column:1}.overview-map-card .map-frame{height:380px}.toolbar-metrics{gap:9px;overflow:auto}.toolbar-metric{white-space:nowrap}.toolbar-metric+.toolbar-metric{padding-left:9px}.page-heading{flex-direction:row;align-items:center}.page-heading h1{font-size:17px}.page-heading p{display:none}.page-heading .search{width:min(190px,42vw)}.cad-card.detached{inset:8px;max-height:calc(100vh - 16px)}.unit-row{grid-template-columns:minmax(0,1fr) auto}.unit-row .unit-extra{display:none}}
 @media(max-width:430px){.topbar{height:50px}.crumb{display:none}.ops-button{font-size:9px;padding:6px 8px}.toolbar-metric{font-size:8px}.toolbar-metric strong{font-size:11px}}
 </style>
+<style id="cad-blue-black-theme">
+:root{--blue:#55a5ff;--green:#55a5ff}
+body{background:#080b10}
+.sidebar{background:#080d15;border-right-color:#1d2b3d}
+.topbar{background:#0b111aee;border-bottom-color:#1e2b3b}
+.nav button.active,.nav-home.active{background:#122b47;color:#eff7ff;box-shadow:inset 3px 0 #55a5ff}
+.nav button:hover,.nav-home:hover{background:#111e2d}
+.connection.online .live-dot{background:#55a5ff;box-shadow:0 0 0 4px #55a5ff30}
+.map-stage{background:#111d2a;border-color:#26394f}
+.map-overlay .map-tag,.map-legend{background:#0b111aee;border-color:#293d55;color:#c5d5e8}
+.cad-access-label.ready{color:#75b5ff}
+.eyebrow{color:#55a5ff}
+.search:focus{border-color:#55a5ff}
+.pill{border-color:#2e659b;background:#102b48;color:#a7d2ff}
+.ops-button,.incident-actions button{border-color:#2f5c8b}
+.ops-button:not(.quiet),.incident-actions button.primary{background:#155da4;border-color:#3889dc;color:#f5f9ff}
+.ops-button:not(.quiet):hover,.incident-actions button.primary:hover{background:#1b70c3}
+.ops-button.quiet{border-color:#303d4d;background:#111720;color:#cbd8e8}
+.incident-row button{background:#12243a;border-color:#2d5a89;color:#cfe4ff}
+.incident-row button:hover{background:#193653}
+.team-count,.toolbar-metric.live strong{color:#69adff}
+.unit-presence{background:#122a45;color:#9dceff}
+.card-detach:hover{border-color:#35618e;color:#d4e8ff}
+.incident-badge.resolved{background:#102e49;color:#aad5ff}
+.ops-button.quiet:hover,.map-controls button:hover,.map-place-btn:hover{background:#172c44;border-color:#35618e}
+.cad-auth{border-color:#2f6398;background:#102946;color:#d9ecff}
+.cad-auth:hover{background:#173b62}
+.map-place-btn.active{background:#692d34;border-color:#b65760}
+.duty-controls{display:flex;align-items:center;gap:4px;padding:4px;border:1px solid #26364a;border-radius:8px;background:#090e16}
+.duty-controls[hidden]{display:none}
+.duty-label{padding:0 5px;color:#8da2ba;font-size:9px;font-weight:800;white-space:nowrap}
+.duty-controls button{border:1px solid transparent;border-radius:6px;padding:6px 8px;background:transparent;color:#9eafc2;font-size:9px;font-weight:800;white-space:nowrap}
+.duty-controls button:hover{background:#132238;color:#e8f3ff}
+.duty-controls button[aria-pressed=true]{background:#15385f;border-color:#2d70b3;color:#d8ecff}
+.duty-controls button[data-duty-status=busy][aria-pressed=true]{background:#554019;border-color:#967230;color:#ffe1a0}
+.duty-controls button[data-duty-status=off-duty][aria-pressed=true]{background:#303845;border-color:#526071;color:#e0e7ef}
+.duty-badge{display:inline-flex;align-items:center;border:1px solid #2d3e53;border-radius:20px;padding:3px 7px;background:#101b29;color:#aab8ca;font-size:8px;font-weight:800;white-space:nowrap}
+.duty-badge.available{background:#102b48;border-color:#2e659b;color:#9dceff}
+.duty-badge.busy{background:#3a2d19;border-color:#765b2d;color:#f2cc82}
+.duty-badge.off-duty{background:#232a33;border-color:#414c5a;color:#c5cfda}
+.incident-badge.incident-type{background:#102b48;border:1px solid #2e659b;color:#a7d2ff}
+@media(max-width:700px){.topbar{height:auto;min-height:58px;padding:8px 12px}.top-actions{gap:6px;flex-wrap:wrap;justify-content:flex-end}.duty-label{display:none}.duty-controls button{padding:5px 6px;font-size:8px}}
+</style>
 </head>
 <body>
 <div class="shell">
@@ -126,9 +169,9 @@ body{background:#090b0c;color:#edf1ef}
  </nav></div>
 </aside>
 <main>
-<header class="topbar"><div class="crumb">Georgia State Roleplay <span style="color:#536b85"> / </span><b id="crumb-current">Overview</b></div><div class="top-actions"><span class="cad-access-label" id="cad-access-label"></span><a class="cad-auth" id="cad-auth" href="/auth/discord?next=%2Fcad%2F">Sign in with Discord</a><div class="connection" id="connection"><i class="live-dot"></i><span id="connection-label">CONNECTING</span></div></div></header>
+<header class="topbar"><div class="crumb">Georgia State Roleplay <span style="color:#536b85"> / </span><b id="crumb-current">Overview</b></div><div class="top-actions"><div class="duty-controls" id="duty-controls" hidden aria-label="My CAD duty status"><span class="duty-label">My status</span><button type="button" data-duty-status="available" aria-pressed="false">Available</button><button type="button" data-duty-status="busy" aria-pressed="false">Busy</button><button type="button" data-duty-status="off-duty" aria-pressed="false">Off duty</button></div><span class="cad-access-label" id="cad-access-label"></span><a class="cad-auth" id="cad-auth" href="/auth/discord?next=%2Fcad%2F">Sign in with Discord</a><div class="connection" id="connection"><i class="live-dot"></i><span id="connection-label">CONNECTING</span></div></div></header>
 <div class="content">
- <div class="page-heading"><div><div class="eyebrow">GSRP CAD · OPERATIONS</div><h1 id="page-title">Command</h1><p id="page-description">Live calls, units, and shared incidents.</p></div><div class="ops-actions"><input class="search" id="search" placeholder="Search units and calls…" autocomplete="off"><button type="button" class="ops-button" id="quick-dispatch">＋ New dispatch</button></div></div>
+ <div class="page-heading"><div><div class="eyebrow">GSRP CAD · OPERATIONS</div><h1 id="page-title">Command</h1><p id="page-description">Live calls, units, and shared incidents.</p></div><div class="ops-actions"><input class="search" id="search" placeholder="Search units and calls…" autocomplete="off"><button type="button" class="ops-button quiet" id="quick-traffic-stop">＋ Traffic stop</button><button type="button" class="ops-button" id="quick-dispatch">＋ New dispatch</button></div></div>
  <section class="section-view active" id="view-overview">
   <div class="toolbar-metrics"><div class="toolbar-metric live"><strong id="stat-players">—</strong><span>players online</span></div><div class="toolbar-metric"><strong id="stat-calls">—</strong><span>ER:LC calls</span></div><div class="toolbar-metric"><strong id="stat-teams">—</strong><span>teams on duty</span></div><div class="toolbar-metric"><strong id="server-name">Waiting for server data</strong><span id="last-updated">Connecting…</span></div></div>
   <div class="ops-dashboard">
@@ -142,17 +185,17 @@ body{background:#090b0c;color:#edf1ef}
  </section>
  <section class="section-view" id="view-map"><section class="panel map-primary"><div class="panel-head"><div><div class="panel-title">Live map</div><div class="panel-sub">Active units and calls around the map</div></div></div><div class="map-frame" id="map-full" style="height:min(78vh,900px);min-height:560px"></div><div class="map-footer"><span>Drag to move camera • Scroll or use +/- to zoom</span><span id="map-player-count">0 players plotted</span></div></section></section>
  <section class="section-view" id="view-incidents"><div class="map-workspace"><section class="panel map-primary"><div class="panel-head"><div><div class="panel-title">Incident location map</div><div class="panel-sub">Select a point on the map to set an incident’s exact location</div></div></div><div class="map-frame" id="map-incidents" style="height:min(78vh,900px);min-height:560px"></div><div class="map-footer"><span>Drag to move camera • Scroll or use +/- to zoom</span><span id="incident-map-hint">Open incidents are shown here</span></div></section><aside class="panel incident-panel"><div class="panel-head"><div><div class="panel-title">Incidents</div><div class="panel-sub">Create and manage CAD incidents</div></div><button class="map-place-btn" id="start-incident">＋ Create incident</button></div><div class="incident-list" id="incidents-list"><div class="empty">No incidents created yet.</div></div></aside></div></section>
- <section class="section-view" id="view-players"><section class="panel"><div class="panel-head"><div><div class="panel-title">Live player roster</div><div class="panel-sub">Players currently connected to the ER:LC server</div></div><span class="pill" id="player-count">0</span></div><div class="table-wrap"><table><thead><tr><th>Player</th><th>Callsign</th><th>Team</th><th>Postal</th><th>Location</th></tr></thead><tbody id="players-table"><tr><td colspan="5" class="empty">Waiting for ER:LC data.</td></tr></tbody></table></div></section></section>
+ <section class="section-view" id="view-players"><section class="panel"><div class="panel-head"><div><div class="panel-title">Live player roster</div><div class="panel-sub">Players currently connected to the ER:LC server</div></div><span class="pill" id="player-count">0</span></div><div class="table-wrap"><table><thead><tr><th>Player</th><th>Callsign</th><th>CAD status</th><th>Team</th><th>Postal</th><th>Location</th></tr></thead><tbody id="players-table"><tr><td colspan="6" class="empty">Waiting for ER:LC data.</td></tr></tbody></table></div></section></section>
  <section class="section-view" id="view-calls"><section class="panel"><div class="panel-head"><div><div class="panel-title">Live emergency calls</div><div class="panel-sub">Calls currently active in ER:LC</div></div><span class="pill" id="calls-count">0</span></div><div class="list" id="calls-list"><div class="empty">Waiting for ER:LC data.</div></div></section></section>
 </div>
 </main>
 </div>
-<div class="modal-backdrop" id="incident-modal" role="dialog" aria-modal="true" aria-labelledby="incident-title"><div class="incident-modal"><div class="incident-modal-head"><h2 id="incident-title">Create incident</h2><button type="button" class="incident-modal-close" id="close-incident" aria-label="Close incident form">×</button></div><p>Set the incident location by clicking the map, then complete the details.</p><form id="incident-form"><div class="incident-form"><label class="full">Incident title<input name="title" maxlength="90" required placeholder="e.g. Traffic collision"></label><label>Priority<select name="priority"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High / Urgent</option></select></label><label class="checkline"><input type="checkbox" name="backup"> Backup required</label><label class="full">Backup type<select name="backupType"><option value="Police">Police units</option><option value="Fire / Rescue">Fire / Rescue</option><option value="EMS">EMS / Medical</option><option value="SWAT">SWAT</option><option value="Air support">Air support</option><option value="Multiple departments">Multiple departments</option><option value="Other">Other</option></select></label><label>Postal code<input name="postalCode" maxlength="12" placeholder="e.g. 403"></label><label>Street name<input name="streetName" maxlength="100" placeholder="e.g. Independence Parkway"></label><label class="full">Incident details<input name="details" maxlength="180" placeholder="Additional notes (optional)"></label></div><div class="incident-actions"><button type="button" id="cancel-incident">Cancel</button><button type="submit" class="primary">Save incident</button></div></form></div></div>
+<div class="modal-backdrop" id="incident-modal" role="dialog" aria-modal="true" aria-labelledby="incident-title"><div class="incident-modal"><div class="incident-modal-head"><h2 id="incident-title">Create incident</h2><button type="button" class="incident-modal-close" id="close-incident" aria-label="Close incident form">×</button></div><p>Set the incident location by clicking the map, then complete the details.</p><form id="incident-form"><div class="incident-form"><label class="full">Incident title<input name="title" maxlength="90" required placeholder="e.g. Traffic collision"></label><label>Incident type<select name="incidentType"><option value="General">General incident</option><option value="Traffic Stop">Traffic Stop</option></select></label><label>Priority<select name="priority"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High / Urgent</option></select></label><label class="checkline"><input type="checkbox" name="backup"> Backup required</label><label class="full">Backup type<select name="backupType"><option value="Police">Police units</option><option value="Fire / Rescue">Fire / Rescue</option><option value="EMS">EMS / Medical</option><option value="SWAT">SWAT</option><option value="Air support">Air support</option><option value="Multiple departments">Multiple departments</option><option value="Other">Other</option></select></label><label>Postal code<input name="postalCode" maxlength="12" placeholder="e.g. 403"></label><label>Street name<input name="streetName" maxlength="100" placeholder="e.g. Independence Parkway"></label><label class="full">Incident details<textarea name="details" maxlength="1000" placeholder="Optional notes, vehicle, or reason for the stop"></textarea></label></div><div class="incident-actions"><button type="button" id="cancel-incident">Cancel</button><button type="submit" class="primary">Save incident</button></div></form></div></div>
 <script>
 (function(){
 "use strict";
 const $=id=>document.getElementById(id);
-const state={server:null,players:[],calls:[],mapUrl:"",lastSuccess:0,loading:false,nextRefreshAt:0,retryDelayMs:0,stale:false,incidents:[],zoom:1,cameraX:0,cameraY:0,placingIncident:false,pendingIncidentPoint:null,cadAccess:false,cadMigrationDone:false};
+const state={server:null,players:[],calls:[],mapUrl:"",lastSuccess:0,loading:false,nextRefreshAt:0,retryDelayMs:0,stale:false,incidents:[],unitStatuses:{},myRobloxId:"",dutyStatus:"",quickIncidentType:"General",zoom:1,cameraX:0,cameraY:0,placingIncident:false,pendingIncidentPoint:null,cadAccess:false,cadMigrationDone:false};
 const renderedMapMarkerHtml=new WeakMap();
 const pageInfo={overview:["Command","Operations","Live calls, units, and shared incidents."],map:["Map","Live map","Active units and calls around the map."],incidents:["Incidents","Incident management","Create and manage incidents with their locations plotted on the map."],players:["Units","Active units","Players currently connected to the ER:LC server."],calls:["Calls","Emergency calls","Calls currently active in ER:LC."]};
 function esc(value){return String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));}
@@ -188,7 +231,7 @@ function setCadAccess(status,message){
  const label=$("cad-access-label"),link=$("cad-auth");
  label.className="cad-access-label "+(status==="ready"?"ready":status==="error"?"error":"");
  label.textContent=message;
- $("start-incident").disabled=status!=="ready";
+ $("start-incident").disabled=status!=="ready";$("quick-traffic-stop").disabled=status!=="ready";$("duty-controls").hidden=status!=="ready";
  link.style.display=status==="ready"?"none":"inline-flex";
  if(status==="unverified"){link.href="/verify/";link.textContent="Complete Roblox verification";}
  else{link.href="/auth/discord?next=%2Fcad%2F";link.textContent=status==="ready"?"CAD access enabled":"Sign in with Discord";}
@@ -203,6 +246,7 @@ async function checkCadAccess(){
    if(newlyEnabled){
     if(!state.cadMigrationDone){await migrateLegacyIncidents();state.cadMigrationDone=true;}
     await loadIncidents();
+    await loadDutyStatuses();
    }
    return;
   }
@@ -293,12 +337,12 @@ function applyMapTransform(target){
 function applyAllMapTransforms(){
  for(const id of ["map-full","map-preview","map-incidents"])applyMapTransform($(id));
 }
-function openIncidentModal(point){state.pendingIncidentPoint=point;$("incident-modal").classList.add("open");$("incident-form").elements.title.focus();}
+function openIncidentModal(point){const form=$("incident-form");const type=state.quickIncidentType||"General";state.pendingIncidentPoint=point;form.elements.incidentType.value=type;form.elements.title.value=type==="Traffic Stop"?"Traffic Stop":"";$("incident-modal").classList.add("open");form.elements.title.focus();state.quickIncidentType="General";}
 function closeIncidentModal(){$("incident-modal").classList.remove("open");state.pendingIncidentPoint=null;}
 function renderIncidents(){
  const list=$("incidents-list");if(!list)return;
   const newest=state.incidents.slice().reverse();
-  list.innerHTML=newest.length?newest.map(i=>'<div class="incident-row"><div><strong>'+esc(i.title)+'</strong><small>'+esc([i.streetName,i.postalCode?"Postal "+i.postalCode:"",i.details].filter(Boolean).join(" • ")||"Map location marked")+' • '+new Date(i.createdAt).toLocaleString()+'</small></div><div class="incident-badges"><span class="incident-badge '+esc(i.priority)+'">'+esc(i.priority)+'</span><span class="incident-badge">'+(i.backup?'Backup: '+esc(i.backupType):'No backup')+'</span><span class="incident-badge '+(i.status==="resolved"?"resolved":"")+'">'+esc(i.status||"open")+'</span>'+(i.status==="resolved"?"":'<button type="button" data-resolve="'+esc(i.id)+'">Close incident</button>')+'</div></div>').join(""):'<div class="empty">No shared incidents are currently open.</div>';
+  list.innerHTML=newest.length?newest.map(i=>'<div class="incident-row"><div><strong>'+esc(i.title)+'</strong><small>'+esc([i.streetName,i.postalCode?"Postal "+i.postalCode:"",i.details].filter(Boolean).join(" • ")||"Map location marked")+' • '+new Date(i.createdAt).toLocaleString()+'</small></div><div class="incident-badges"><span class="incident-badge incident-type">'+esc(i.incidentType||"General")+'</span><span class="incident-badge '+esc(i.priority)+'">'+esc(i.priority)+'</span><span class="incident-badge">'+(i.backup?'Backup: '+esc(i.backupType):'No backup')+'</span><span class="incident-badge '+(i.status==="resolved"?"resolved":"")+'">'+esc(i.status||"open")+'</span>'+(i.status==="resolved"?"":'<button type="button" data-resolve="'+esc(i.id)+'">Close incident</button>')+'</div></div>').join(""):'<div class="empty">No shared incidents are currently open.</div>';
   const count=$("incident-count"),preview=$("overview-incidents");
   if(count)count.textContent=String(state.incidents.filter(i=>i.status!=="resolved").length);
   if(preview){const open=newest.filter(i=>i.status!=="resolved").slice(0,5);preview.innerHTML=open.length?open.map(i=>'<div class="incident-mini"><strong>'+esc(i.title)+' <span class="incident-badge '+esc(i.priority)+'">'+esc(i.priority)+'</span></strong><small>'+esc([i.streetName,i.postalCode?"Postal "+i.postalCode:""].filter(Boolean).join(" • ")||"Map location marked")+'</small></div>').join(""):'<div class="empty small-empty">No open shared incidents.</div>';}
@@ -444,13 +488,25 @@ function renderMap(target){
 }
 function callName(call){return call.Description||call.PositionDescriptor||("Emergency call "+(call.CallNumber??""));}
 function renderCalls(){const calls=visibleCalls();$("call-count").textContent=String(state.calls.length);$("calls-count").textContent=String(state.calls.length);const html=calls.length?calls.map(c=>'<div class="list-item"><div><strong>'+esc("Call "+(c.CallNumber??"—")+" • "+callName(c))+'</strong><small>'+esc(c.Team||"Emergency")+" • "+esc(c.PositionDescriptor||"Location unavailable")+'</small></div><div class="list-meta">'+esc(c.StartedAt?new Date(Number(c.StartedAt)*1000).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}):"Active")+'</div></div>').join(""):'<div class="empty">No active emergency calls.</div>';$("overview-calls").innerHTML=html;$("calls-list").innerHTML=html;}
+function currentDutyStatus(player){
+ const item=state.unitStatuses[parsePlayerId(player)];
+ if(!item||!["available","busy","off-duty"].includes(item.status))return "";
+ const updated=Date.parse(String(item.updatedAt||""));
+ if(!Number.isFinite(updated)||Date.now()-updated>14*24*60*60*1000)return "";
+ return item.status;
+}
+function dutyBadgeMarkup(player){
+ const status=currentDutyStatus(player);
+ const label=status==="available"?"Available":status==="busy"?"Busy":status==="off-duty"?"Off duty":"On ER:LC";
+ return '<span class="duty-badge '+(status||"online")+'">'+label+'</span>';
+}
 function renderPlayers(){
  const players=visiblePlayers();$("player-count").textContent=String(state.players.length);$("map-player-count").textContent=state.players.filter(playerPosition).length+" players plotted";
- const rows=players.map(p=>{const loc=p.Location||{};return '<tr><td><span class="player-name">'+esc(playerName(p.Player))+'</span></td><td>'+esc(p.Callsign||"—")+'</td><td>'+esc(p.Team||"Unknown")+'</td><td>'+esc(loc.PostalCode||"—")+'</td><td>'+esc([loc.BuildingNumber,loc.StreetName].filter(Boolean).join(" ")||"—")+'</td></tr>';}).join("");
- $("players-table").innerHTML=rows||'<tr><td colspan="5" class="empty">No players match this search.</td></tr>';
+ const rows=players.map(p=>{const loc=p.Location||{};return '<tr><td><span class="player-name">'+esc(playerName(p.Player))+'</span></td><td>'+esc(p.Callsign||"—")+'</td><td>'+dutyBadgeMarkup(p.Player)+'</td><td>'+esc(p.Team||"Unknown")+'</td><td>'+esc(loc.PostalCode||"—")+'</td><td>'+esc([loc.BuildingNumber,loc.StreetName].filter(Boolean).join(" ")||"—")+'</td></tr>';}).join("");
+ $("players-table").innerHTML=rows||'<tr><td colspan="6" class="empty">No players match this search.</td></tr>';
  const units=players.filter(p=>String(p.Team||"").trim().toLowerCase()!=="civilian"),unitCount=$("unit-count"),unitList=$("overview-units");
  if(unitCount)unitCount.textContent=String(units.length);
- if(unitList){unitList.innerHTML=units.length?units.slice(0,12).map(p=>{const loc=p.Location||{},address=[loc.BuildingNumber,loc.StreetName].filter(Boolean).join(" ");return '<div class="unit-row"><div><strong>'+esc(p.Callsign||playerName(p.Player))+'</strong><small>'+esc(playerName(p.Player))+'</small></div><span class="unit-team">'+esc(p.Team||"Unknown")+'</span><span class="unit-team unit-extra">'+esc([loc.PostalCode?"Postal "+loc.PostalCode:"",address].filter(Boolean).join(" · ")||"Location unavailable")+'</span><span class="unit-presence">Online</span></div>';}).join(""):'<div class="empty">No active department units are online.</div>';}
+ if(unitList){unitList.innerHTML=units.length?units.slice(0,12).map(p=>{const loc=p.Location||{},address=[loc.BuildingNumber,loc.StreetName].filter(Boolean).join(" ");return '<div class="unit-row"><div><strong>'+esc(p.Callsign||playerName(p.Player))+'</strong><small>'+esc(playerName(p.Player))+'</small></div><span class="unit-team">'+esc(p.Team||"Unknown")+'</span><span class="unit-team unit-extra">'+esc([loc.PostalCode?"Postal "+loc.PostalCode:"",address].filter(Boolean).join(" · ")||"Location unavailable")+'</span>'+dutyBadgeMarkup(p.Player)+'</div>';}).join(""):'<div class="empty">No active department units are online.</div>';}
  const groupList=$("overview-groups"),groups=new Map();
  for(const player of state.players){const team=String(player.Team||"Unknown team").trim();if(!team||team.toLowerCase()==="civilian")continue;groups.set(team,(groups.get(team)||0)+1);}
  if(groupList){const sorted=[...groups.entries()].sort((a,b)=>a[0].localeCompare(b[0]));groupList.innerHTML=sorted.length?sorted.map(([name,count])=>'<div class="team-group"><div><strong>'+esc(name)+'</strong><small>ER:LC department team</small></div><span class="team-count">'+count+' '+(count===1?'unit':'units')+'</span></div>').join(""):'<div class="empty small-empty">No active teams are online.</div>';}
@@ -521,16 +577,16 @@ async function refresh(){
   state.loading=false;
  }
 }
-$("start-incident").addEventListener("click",()=>{state.placingIncident=!state.placingIncident;$("start-incident").classList.toggle("active",state.placingIncident);$("start-incident").textContent=state.placingIncident?"Click map to place…":"＋ Create incident";});
+$("start-incident").addEventListener("click",()=>{state.placingIncident=!state.placingIncident;if(!state.placingIncident)state.quickIncidentType="General";$("start-incident").classList.toggle("active",state.placingIncident);$("start-incident").textContent=state.placingIncident?"Click map to place…":"＋ Create incident";});
 $("cancel-incident").addEventListener("click",closeIncidentModal);
 $("close-incident").addEventListener("click",closeIncidentModal);
 $("incident-modal").addEventListener("click",e=>{if(e.target===$("incident-modal"))closeIncidentModal();});
 $("incident-form").addEventListener("submit",async e=>{
  e.preventDefault();if(!state.pendingIncidentPoint||!state.cadAccess)return;
  const form=e.currentTarget,submitButton=form.querySelector('button[type="submit"]'),data=new FormData(form);
- const incident={title:String(data.get("title")||"").trim(),priority:String(data.get("priority")||"medium"),backup:data.get("backup")==="on",backupType:String(data.get("backupType")||"Police"),details:String(data.get("details")||"").trim(),postalCode:String(data.get("postalCode")||"").trim(),streetName:String(data.get("streetName")||"").trim(),coordinateX:state.pendingIncidentPoint.coordinateX,coordinateZ:state.pendingIncidentPoint.coordinateZ,x:state.pendingIncidentPoint.x,y:state.pendingIncidentPoint.y};
+ const incident={title:String(data.get("title")||"").trim(),incidentType:String(data.get("incidentType")||"General"),priority:String(data.get("priority")||"medium"),backup:data.get("backup")==="on",backupType:String(data.get("backupType")||"Police"),details:String(data.get("details")||"").trim(),postalCode:String(data.get("postalCode")||"").trim(),streetName:String(data.get("streetName")||"").trim(),coordinateX:state.pendingIncidentPoint.coordinateX,coordinateZ:state.pendingIncidentPoint.coordinateZ,x:state.pendingIncidentPoint.x,y:state.pendingIncidentPoint.y};
  if(!incident.title)return;
- if(!incident.postalCode&&!incident.streetName){alert("Enter a postal code or street name for the incident location.");return;}
+ if(!incident.postalCode&&!incident.streetName&&(!Number.isFinite(incident.coordinateX)||!Number.isFinite(incident.coordinateZ))){alert("Add a postal code, street name, or map location.");return;}
  submitButton.disabled=true;submitButton.textContent="Saving…";
  try{
   const response=await fetch("/api/v1/cad/incidents",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(incident),signal:AbortSignal.timeout(10000)});
@@ -541,11 +597,46 @@ $("incident-form").addEventListener("submit",async e=>{
  finally{submitButton.disabled=false;submitButton.textContent="Save incident";}
 });
 document.addEventListener("click",event=>{const resolve=event.target.closest("[data-resolve]");if(resolve)resolveIncident(resolve.dataset.resolve);});
-function beginDispatch(){if(!state.cadAccess){alert("Sign in with Discord and verify your Roblox account to create a shared dispatch.");return;}setView("incidents");if(!state.placingIncident)$("start-incident").click();}
-$("quick-dispatch").addEventListener("click",beginDispatch);$("dispatch-from-card").addEventListener("click",beginDispatch);
+function beginIncidentCreation(type){if(!state.cadAccess){alert("Sign in with Discord and verify your Roblox account to create a shared incident.");return;}state.quickIncidentType=type;setView("incidents");if(!state.placingIncident)$("start-incident").click();$("incident-map-hint").textContent=type==="Traffic Stop"?"Click the map to place the traffic stop. Notes are optional.":"Click the map to place the incident."}
+function beginDispatch(){beginIncidentCreation("General");}
+function beginTrafficStop(){beginIncidentCreation("Traffic Stop");}
+$("quick-traffic-stop").addEventListener("click",beginTrafficStop);$("quick-dispatch").addEventListener("click",beginDispatch);$("dispatch-from-card").addEventListener("click",beginDispatch);
 document.addEventListener("click",event=>{const toggle=event.target.closest("[data-detach]");if(!toggle)return;const card=toggle.closest("[data-cad-card]");if(!card)return;const detached=card.classList.toggle("detached");toggle.textContent=detached?"Restore card":"Detach card";});
 document.addEventListener("keydown",event=>{if(event.key!=="Escape")return;document.querySelectorAll(".cad-card.detached").forEach(card=>{card.classList.remove("detached");const button=card.querySelector("[data-detach]");if(button)button.textContent="Detach card";});});
-const shell=document.querySelector(".shell"),sidebarToggle=$("sidebar-toggle");try{if(localStorage.getItem("gsrp_cad_sidebar_collapsed")==="true"){shell.classList.add("sidebar-collapsed");sidebarToggle.setAttribute("aria-expanded","false");}}catch{}sidebarToggle.addEventListener("click",()=>{const collapsed=shell.classList.toggle("sidebar-collapsed");sidebarToggle.setAttribute("aria-expanded",String(!collapsed));try{localStorage.setItem("gsrp_cad_sidebar_collapsed",String(collapsed));}catch{}});async function loadAdminDashboardLink(){try{const response=await fetch("/api/v1/me",{headers:{accept:"application/json"},cache:"no-store"});const payload=await response.json();if(response.ok&&payload.platformAdmin) $("admin-dashboard-link").hidden=false;}catch{}}loadAdminDashboardLink();
+const shell=document.querySelector(".shell"),sidebarToggle=$("sidebar-toggle");try{if(localStorage.getItem("gsrp_cad_sidebar_collapsed")==="true"){shell.classList.add("sidebar-collapsed");sidebarToggle.setAttribute("aria-expanded","false");}}catch{}sidebarToggle.addEventListener("click",()=>{const collapsed=shell.classList.toggle("sidebar-collapsed");sidebarToggle.setAttribute("aria-expanded",String(!collapsed));try{localStorage.setItem("gsrp_cad_sidebar_collapsed",String(collapsed));}catch{}});
+let cadIdentityPromise=null;
+async function loadCadIdentity(){
+ if(cadIdentityPromise)return cadIdentityPromise;
+ cadIdentityPromise=(async()=>{const response=await fetch("/api/v1/me",{headers:{accept:"application/json"},cache:"no-store"});if(!response.ok)return null;const payload=await response.json();state.myRobloxId=String(payload.account?.roblox_user_id||"");if(payload.platformAdmin)$("admin-dashboard-link").hidden=false;return payload;})();
+ try{const identity=await cadIdentityPromise;if(!identity)cadIdentityPromise=null;return identity;}catch{cadIdentityPromise=null;return null;}
+}
+async function loadDutyStatuses(){
+ if(!state.cadAccess)return;
+ try{
+  const identity=await loadCadIdentity();if(!identity?.verified||!state.myRobloxId)return;
+  const response=await fetchRead("/api/v1/cad/unit-status",{headers:{accept:"application/json"},cache:"no-store"},1);
+  const payload=await response.json();if(!response.ok||!payload.ok)return;
+  state.unitStatuses=payload.statuses||{};
+  state.dutyStatus=state.unitStatuses[state.myRobloxId]?.status||"off-duty";
+  document.querySelectorAll("[data-duty-status]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.dutyStatus===state.dutyStatus)));
+  renderPlayers();
+ }catch{}
+}
+async function saveDutyStatus(status){
+ if(!state.cadAccess)return;
+ const buttons=[...document.querySelectorAll("[data-duty-status]")];buttons.forEach(button=>button.disabled=true);
+ try{
+  const response=await fetch("/api/v1/cad/unit-status",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({status}),signal:AbortSignal.timeout(10000)});
+  const payload=await response.json();if(!response.ok||!payload.ok)throw new Error(payload.error||"Could not save your CAD status.");
+  state.dutyStatus=payload.status;state.unitStatuses=payload.statuses||state.unitStatuses;
+  buttons.forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.dutyStatus===state.dutyStatus)));
+  renderPlayers();
+ }catch(error){alert(error.message||"Could not save your CAD status.");}
+ finally{buttons.forEach(button=>button.disabled=false);}
+}
+$("duty-controls").addEventListener("click",event=>{const button=event.target.closest("[data-duty-status]");if(button)saveDutyStatus(button.dataset.dutyStatus);});
+async function loadAdminDashboardLink(){await loadCadIdentity();}
+loadAdminDashboardLink();
 document.addEventListener("click",event=>{const button=event.target.closest("[data-view]");if(button)setView(button.dataset.view);});
 $("search").addEventListener("input",()=>{renderPlayers();renderCalls();});
 setView("overview");loadMap();refresh();checkCadAccess();
@@ -559,6 +650,7 @@ setInterval(()=>{
  }
 },1000);
 setInterval(()=>{if(!document.hidden)loadIncidents();},30000);
+setInterval(()=>{if(!document.hidden&&state.cadAccess)loadDutyStatuses();},30000);
 setInterval(()=>{if(!document.hidden)checkCadAccess();},120000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){if(Date.now()>=state.nextRefreshAt)refresh();checkCadAccess();loadIncidents();}});
 })();
