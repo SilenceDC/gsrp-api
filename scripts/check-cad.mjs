@@ -34,8 +34,11 @@ const required = [
   'Add a postal code, street name, or map location.',
   'id="duty-controls"',
   'data-duty-status="available"',
+  'data-duty-status="unavailable"',
   'data-duty-status="busy"',
-  'data-duty-status="off-duty"',
+  'data-duty-status="enroute"',
+  'data-duty-status="on-scene"',
+  'const labels={available:"Available",unavailable:"Unavailable",busy:"Busy",enroute:"Enroute","on-scene":"On-scene"};',
   'id="quick-traffic-stop"',
   '$("server-name").textContent="Georgia State Roleplay";',
   'async function saveDutyStatus(status)',
@@ -83,6 +86,7 @@ if (!api.includes("const LIVE_CACHE_SECONDS = 5;") ||
 if (!api.includes("postal_code") || !api.includes("street_name") || !api.includes("coordinate_x") || !api.includes("coordinate_z")) missing.push("API persists incident postal, street and world-coordinate fields");
 if (!api.includes("incident_type") || !api.includes("CAD_INCIDENT_TYPES")) missing.push("API stores and validates incident types");
 if (!api.includes("async function cadUnitStatus")) missing.push("API stores verified unit availability in KV");
+if (!api.includes('const CAD_UNIT_STATUSES = new Set(["available", "unavailable", "busy", "enroute", "on-scene"]);')) missing.push("API accepts all five CAD duty statuses");
 const present = forbidden.filter(value => html.includes(value));
 if (missing.length) throw new Error("CAD is missing required live features: " + missing.join(", "));
 if (present.length) throw new Error("CAD still contains removed demo/selector content: " + present.join(", "));
