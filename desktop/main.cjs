@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, safeStorage, session, shell, dialog } = require("electron");
+const { app, BrowserWindow, Menu, safeStorage, shell, dialog } = require("electron");
 const crypto = require("node:crypto");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -215,7 +215,13 @@ function createWindow() {
     if (isServiceUrl(url)) {
       const target = new URL(url);
       if (target.pathname === "/auth/discord") {
-        void beginDesktopLogin(target.searchParams.get("next"));
+        void beginDesktopLogin(target.searchParams.get("next")).catch(error => {
+          void dialog.showMessageBox(mainWindow, {
+            type: "error",
+            title: "Unable to start sign-in",
+            message: error instanceof Error ? error.message : "Could not open Discord sign-in."
+          });
+        });
       } else {
         void mainWindow.loadURL(target.toString());
       }
