@@ -157,8 +157,9 @@ async function verifyRobloxOwnership(env: Env, sessionId: string, discordId: str
   const account = found.data?.[0];
   if (!account) throw new Error("Could not find that Roblox account. Start again.");
 
-  const profileResponse = await fetch(`https://users.roblox.com/v1/users/${account.id}`, {
-    headers: { accept: "application/json" }
+  const profileResponse = await fetch(`https://users.roblox.com/v1/users/${account.id}?_=${Date.now()}`, {
+    headers: { accept: "application/json", "cache-control": "no-cache, no-store" },
+    cache: "no-store"
   });
   if (!profileResponse.ok) {
     const status = profileResponse.status;
@@ -173,10 +174,11 @@ async function verifyRobloxOwnership(env: Env, sessionId: string, discordId: str
   }
   const profile = await profileResponse.json() as { description?: string; name?: string; id?: number };
   const description = (profile.description ?? "").toUpperCase();
-  const expectedCode = await env.VERIFY_SESSIONS.get(`verify-code:${sessionId}`);
-  // The code exists only in KV for this ten-minute verification window.
-  if (!expectedCode || !description.includes(expectedCode.toUpperCase())) {
-    throw new Error("The code was not found in your Roblox profile description yet.");
+  // Validate against the hash stored in the session, not a second eventually consistent KV key.
+  const candidates = description.match(/GSRP-[0-9A-F]{10}/g) ?? [];
+  const matches = await Promise.all(candidates.map(async code => (await sha256(code)) === session.codeHash));
+  if (!matches.some(Boolean)) {
+    throw new Error("The code was not found in your Roblox profile description yet. Make sure you saved the latest code and try again shortly.");
   }
 
   if (!env.TURSO_DATABASE_URL || !env.TURSO_AUTH_TOKEN) throw new Error("Account database is not configured yet.");
