@@ -5,3 +5,4 @@ node_modules/
 .wrangler/
 worker-configuration.d.ts
 *.tsbuildinfo
+wrangler.bodycam.generated.jsonc

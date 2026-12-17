@@ -83,6 +83,13 @@ try{
   await ops.syncAutomaticRecords(db,env,snapshot,ops.settingsFrom({autoCharacters:true,characterLimit:2}));
   await ops.syncAutomaticRecords(db,env,snapshot,ops.settingsFrom({autoCharacters:true,characterLimit:2}));
   assert.equal((await db.execute("SELECT id FROM cad_ops_records WHERE id='auto-civilian:123'")).rows.length,1);
+  // The default deployment must work without R2 and cannot claim a live bodycam.
+  await rejects(ops.bodycamRoutes,ctx("bodycam-live","POST",{active:true},[],"member"),503);
+  await rejects(ops.bodycamRoutes,ctx("bodycams","POST",undefined,[],"member"),503);
+  await rejects(ops.bodycamRoutes,ctx("bodycams","GET",undefined,[],"member"),503);
+  await rejects(ops.adminRoutes,ctx("admin/settings","PUT",{requireBodycam:true}),400);
+  assert.equal((await result(ops.adminRoutes,ctx("admin/settings","PUT",{requireBodycam:false}))).status,200);
+  assert.equal((await db.execute("SELECT COUNT(*) AS n FROM cad_ops_bodycam_live")).rows[0].n,0);
   const objects=new Map();
   const bucket={put:async(key,stream)=>objects.set(key,new Uint8Array(await new Response(stream).arrayBuffer())),
     get:async(key,opts)=>{const bytes=objects.get(key);if(!bytes)return null;const range=opts?.range;return {body:new Response(range?bytes.slice(range.offset,range.offset+range.length):bytes).body};},

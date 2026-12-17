@@ -58,9 +58,6 @@
       "new_sqlite_classes": ["CadRadio"]
     }
   ],
-  "r2_buckets": [
-    { "binding": "BODYCAM_BUCKET", "bucket_name": "gsrp-cad-bodycams" }
-  ],
   "ai": { "binding": "AI" },
   "triggers": { "crons": ["* * * * *"] }
 }

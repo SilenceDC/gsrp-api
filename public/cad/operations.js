@@ -80,7 +80,7 @@ function readiness(){
   if(!needed&&!recording){banner.hidden=true;return;}
   banner.hidden=false;banner.innerHTML='<div class="ops-row"><strong>'+(recording?"● Bodycam recording":"CAD access requirements")+'</strong>'+
     (boot?.settings.requireClock?button(boot.clockedIn?"Clock out":"Clock in","clock"):"")+
-    (recording?button("Stop recording","stop","","danger"):boot?.settings.requireBodycam?button("Start bodycam","record","","primary"):"")+'</div>';
+    (recording?button("Stop recording","stop","","danger"):boot?.settings.requireBodycam?(boot.bodycamStorage?button("Start bodycam","record","","primary"):empty("Recording is unavailable. Ask a CAD administrator to disable the bodycam requirement.")):"")+'</div>';
 }
 async function loadBoot(){
   try{boot=await api("bootstrap");}
@@ -141,6 +141,7 @@ async function renderView(view){
     return card(view==="civilian"?"Characters":"Record lookup",'<div class="ops-stack">'+filters+(rows||empty("No matching records."))+'</div>',(create?button(view==="civilian"?"New character":"New record","new-record",'data-kind="'+(view==="civilian"?"civilian":has("records.write")?"police":"warrant")+'"',"primary"):"")+(view==="records"&&has("records.write")?button("Manage templates","templates"):""))+extra;
   }
   if(view==="bodycams"){
+    if(!boot.bodycamStorage)return card("Bodycams are disabled",empty("This server has not enabled recording storage."));
     const {bodycams}=await api("bodycams");
     return card("Record a bodycam",empty("Choose a screen or window in your browser. Stopping uploads the recording privately, up to 25 MB."),button(recording?"Stop recording":"Start recording",recording?"stop":"record","",recording?"danger":"primary"))+
       card("Recordings",bodycams.map(r=>'<div class="ops-line"><strong>'+esc(r.title)+'</strong><span class="ops-muted">'+esc(new Date(r.created_at).toLocaleString())+' · '+Math.ceil(r.size/1024)+' KB · '+(r.shared?"Shared":"Private")+'</span><div class="ops-row">'+button("Play","video",'data-id="'+esc(r.id)+'"')+
@@ -234,6 +235,7 @@ async function editRecord(row=null,kind="police"){
 }
 async function startRecording(){
   if(recording)return;
+  if(!boot?.bodycamStorage)throw new Error("Bodycam recording is disabled on this server.");
   if(!navigator.mediaDevices?.getDisplayMedia||!window.MediaRecorder)throw new Error("Screen recording is unavailable in this browser.");
   const stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:15},audio:true});
   let recorder;

@@ -13,15 +13,16 @@ export function mountAdmin(c){
   const events=["call.created","call.updated","call.assigned","call.closed","tone","panic","record.changed","bodycam.created","agency.shout"];
   const kinds=[["civilian","Character"],["vehicle","Vehicle"],["license","License"],["police","Police report"],["fire","Fire report"],["medical","Medical report"],["warrant","Warrant"]];
   const act=(label,key,id="",cls="")=>'<button type="button" class="ops-btn '+cls+'" data-admin-action="'+c.esc(key)+'" data-id="'+c.esc(id)+'">'+c.esc(label)+'</button>';
-  const checkbox=(label,name,checked)=>'<label class="ops-check"><input type="checkbox" name="'+c.esc(name)+'" '+(checked?"checked":"")+'>'+c.esc(label)+'</label>';
+  const checkbox=(label,name,checked,disabled=false)=>'<label class="ops-check"><input type="checkbox" name="'+c.esc(name)+'" '+(checked?"checked":"")+(disabled?" disabled":"")+'>'+c.esc(label)+'</label>';
   async function settings(){
     config=await c.api("admin");const s=config.settings;
-    const rows=toggles.map(([k,label])=>'<div class="ops-line">'+checkbox(label,k,s[k])+'</div>').join("");
+    const rows=toggles.map(([k,label])=>'<div class="ops-line">'+checkbox(label,k,s[k],k==="requireBodycam"&&!c.boot?.bodycamStorage&&!s.requireBodycam)+'</div>').join("");
     return c.card("Automation and access",'<div class="ops-stack">'+rows+
       '<div class="ops-grid">'+c.field("Character limit","characterLimit",s.characterLimit,"number","min=1 max=20")+
       c.field("Units per call","unitsPerCall",s.unitsPerCall,"number","min=1 max=5")+'</div>'+
       c.field("Number format","sequenceFormat",s.sequenceFormat,"text","maxlength=60")+
       c.empty("Number formats support YYYY, MM, DD and one # block. Bodycam and clock requirements apply to officer CAD tools.")+
+      (!c.boot?.bodycamStorage?c.empty(s.requireBodycam?"Recording is disabled. Turn off the bodycam requirement to restore officer CAD access.":"Bodycam recording is disabled on this server."):"")+
       '<div>'+act("Save settings","save-settings","","primary")+'</div></div>')+
       c.card("Department shout channels",Object.keys(s.shoutChannels).map(id=>'<div class="ops-line"><strong>'+c.esc(config.agencies.find(a=>a.id===id)?.name||id)+'</strong><div>'+act("Remove","remove-shout-channel",id,"danger")+'</div></div>').join("")||c.empty("No Discord channels configured."),act("Add channel","shout-channel"));
   }
