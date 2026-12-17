@@ -126,18 +126,15 @@ jobs:
         run: printf '%s' "$ERLC_SERVER_KEY" | npx wrangler secret put ERLC_SERVER_KEY --name gsrp-api
       - name: Verify database migrations against a clean database
         run: node scripts/check-migrations.mjs
-      - name: Ensure private bodycam storage exists
-        run: |
-          set -euo pipefail
-          buckets=$(npx wrangler r2 bucket list)
-          if ! printf '%s\n' "$buckets" | grep -Fq 'gsrp-cad-bodycams'; then
-            npx wrangler r2 bucket create gsrp-cad-bodycams
-          fi
       - name: Apply database migrations
         run: npm run migrate
       - name: Deploy API, website, and CAD assets
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
-        run: npx wrangler deploy --config wrangler.jsonc
+        env:
+          GSRP_BODYCAM_STORAGE: ${{ vars.GSRP_BODYCAM_STORAGE }}
+        run: |
+          config=$(node scripts/cad-deploy-config.mjs)
+          npx wrangler deploy --config "$config"
       - name: Verify official ER:LC map feed and image
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
         run: |

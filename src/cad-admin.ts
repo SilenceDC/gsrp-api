@@ -76,6 +76,7 @@ export async function adminRoutes(c:OpsContext):Promise<Response|null> {
   if(id==="settings"&&method==="PUT"){
     const b=await body(c.request);
     if(b.sequenceFormat!==undefined&&(typeof b.sequenceFormat!=="string"||!validSequence(b.sequenceFormat)))fail(400,"Use YYYY, MM, DD and one # block for numbering.");
+    if(b.requireBodycam===true&&!c.env.BODYCAM_BUCKET)fail(400,"Configure bodycam storage before requiring it for CAD.");
     const settings=settingsFrom({...c.settings,...b});
     const channels=Object.entries(settings.shoutChannels);
     if(channels.length>100)fail(400,"Too many department channels.");
