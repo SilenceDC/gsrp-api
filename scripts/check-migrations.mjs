@@ -26,7 +26,10 @@ try {
     "government_document_comments", "government_document_approvals",
     "agency_application_forms", "agency_application_templates", "agency_application_template_panels",
     "agency_applications", "agency_application_panels", "agency_personnel_actions",
-    "government_platform_role_permissions"
+    "government_platform_role_permissions", "cad_ops_settings", "cad_ops_role_grants",
+    "cad_ops_calls", "cad_ops_assignments", "cad_ops_call_notes", "cad_ops_clock", "cad_ops_bodycam_live",
+    "cad_ops_templates", "cad_ops_records", "cad_ops_bodycams", "cad_ops_radio", "cad_ops_codes",
+    "cad_ops_webhooks", "cad_ops_audit", "cad_ops_shouts", "cad_ops_sequences", "cad_ops_sync_state"
   ];
   const missing = required.filter((name) => !tableNames.has(name));
   must(missing.length === 0, "Missing migrated tables: " + missing.join(", "));

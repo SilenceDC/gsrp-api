@@ -30,5 +30,11 @@ jobs:
         run: npm run typecheck
       - name: CAD live integration validation
         run: node scripts/check-cad.mjs
+      - name: CAD operations validation
+        run: |
+          node scripts/check-cad-operations.mjs
+          node --check public/cad/operations.js
+          node --check public/cad/operations-admin.js
+          node --check public/cad/operations-radio.js
       - name: Official ER:LC map validation
         run: node scripts/check-map.mjs

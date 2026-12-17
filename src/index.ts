@@ -2,6 +2,10 @@ import { CollaborativeDocument } from "./collaborative-document";
 import { authorizeDocumentCollaboration, handleGovernmentApi, syncVerifiedAgencyRanks } from "./government";
 import { createClient } from "@libsql/client/web";
 import { handleBotAdminApi } from "./bot-admin";
+import { checkCadReadiness, handleCadOperations, scheduledCadOperations } from "./cad-operations";
+import type { CadOpsEnv } from "./cad-operations-store";
+import { audit as auditCad } from "./cad-operations-store";
+import { CadRadio } from "./cad-radio";
 
 interface KVNamespace {
   get(key: string): Promise<string | null>;
@@ -9,7 +13,7 @@ interface KVNamespace {
   delete(key: string): Promise<void>;
 }
 
-interface Env {
+interface Env extends CadOpsEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
   TURSO_DATABASE_URL?: string;
   TURSO_AUTH_TOKEN?: string;
@@ -522,6 +526,7 @@ async function liveErlcData(env: Env): Promise<Response> {
         MaxPlayers: payload.MaxPlayers ?? null
       },
       players: Array.isArray(payload.Players) ? payload.Players : [],
+      completeEmergencyCalls: Array.isArray(payload.EmergencyCalls),
       emergencyCalls: Array.isArray(payload.EmergencyCalls) ? payload.EmergencyCalls : []
     });
     const cachedResponse = new Response(body, {
@@ -734,6 +739,11 @@ function incidentFromRow(row: Record<string, unknown>) {
   };
 }
 
+async function auditExistingCad(db: ReturnType<typeof createClient>, actor: string, action: string, entity: string, details: Record<string, unknown> = {}) {
+  try { await auditCad(db, actor, action, entity, details); }
+  catch { console.error("Could not record CAD audit event", action); }
+}
+
 async function cadIncidents(request: Request, env: Env): Promise<Response> {
   const access = await openCadDatabase(request, env);
   if (!access.ok) return access.response;
@@ -796,6 +806,7 @@ async function cadIncidents(request: Request, env: Env): Promise<Response> {
         sql: "INSERT INTO cad_incidents (id, title, incident_type, priority, backup_required, backup_type, details, map_x, map_y, postal_code, street_name, coordinate_x, coordinate_z, status, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)",
         args: [id, title, incidentType, priority, backup ? 1 : 0, backupType, details, x, y, postalCode || null, streetName || null, coordinateX, coordinateZ, discordId, createdAt, createdAt]
       });
+      await auditExistingCad(db, discordId, "incident.created", id, { incidentType, priority });
       return json({
         ok: true,
         incident: { id, title, incidentType, priority, backup, backupType, details, x, y, postalCode, streetName, coordinateX, coordinateZ, status: "open", createdAt }
@@ -823,6 +834,7 @@ async function updateCadIncident(request: Request, env: Env, incidentId: string)
       args: [status, new Date().toISOString(), incidentId]
     });
     if (result.rowsAffected === 0) return json({ ok: false, error: "Incident was not found." }, 404);
+    await auditExistingCad(db, discordId, "incident.updated", incidentId, { status });
     return json({ ok: true, id: incidentId, status, updatedBy: discordId });
   } catch (error) {
     return json({ ok: false, error: error instanceof Error ? error.message : "Could not update incident." }, 500);
@@ -884,6 +896,9 @@ async function cadUnitStatus(request: Request, env: Env): Promise<Response> {
   } catch {
     return json({ ok: false, error: "Could not save your CAD status right now." }, 503);
   }
+  const auditDb = createClient({ url: env.TURSO_DATABASE_URL, authToken: env.TURSO_AUTH_TOKEN });
+  try { await auditExistingCad(auditDb, discordId, "unit.status", robloxUserId, { status }); }
+  finally { auditDb.close(); }
   return json({ ok: true, status, updatedAt, statuses });
 }
 
@@ -910,9 +925,12 @@ async function databaseStatus(env: Env): Promise<{
   }
 }
 
-export { CollaborativeDocument };
+export { CollaborativeDocument, CadRadio };
 
 export default {
+  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+    await scheduledCadOperations(env, () => liveErlcData(env));
+  },
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
@@ -971,10 +989,18 @@ export default {
     }
 
     const discordId = await readSession(request, env);
+    const cadOperationsResponse = await handleCadOperations(request, env, discordId, () => liveErlcData(env));
+    if (cadOperationsResponse) return cadOperationsResponse;
     const botAdminResponse = await handleBotAdminApi(request, env, discordId);
     if (botAdminResponse) return botAdminResponse;
     const governmentResponse = await handleGovernmentApi(request, env, discordId);
     if (governmentResponse) return governmentResponse;
+
+    if (url.pathname === "/api/v1/cad/unit-status" || url.pathname.startsWith("/api/v1/cad/incidents") ||
+      url.pathname === "/api/v1/erlc/live") {
+      const readiness = await checkCadReadiness(env, discordId);
+      if (readiness) return readiness;
+    }
 
     if ((request.method === "GET" || request.method === "POST") && url.pathname === "/api/v1/cad/unit-status") {
       return cadUnitStatus(request, env);

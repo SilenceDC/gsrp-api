@@ -88,7 +88,8 @@ try {
     "incidents", "incident_agencies", "incident_assignments", "audit_logs",
     "government_documents", "government_document_versions", "government_document_comments",
     "government_document_approvals", "agency_application_forms", "agency_applications",
-    "agency_personnel_actions", "government_platform_role_permissions"
+    "agency_personnel_actions", "government_platform_role_permissions", "cad_ops_settings", "cad_ops_calls",
+    "cad_ops_call_notes", "cad_ops_records", "cad_ops_bodycams", "cad_ops_role_grants", "cad_ops_audit"
   ];
   const tableResult = await client.execute(
     "SELECT name FROM sqlite_master WHERE type = 'table'"
