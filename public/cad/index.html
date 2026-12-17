@@ -158,7 +158,7 @@ body{background:#080b10}
 .incident-badge.incident-type{background:#102b48;border:1px solid #2e659b;color:#a7d2ff}
 @media(max-width:700px){.topbar{height:auto;min-height:58px;padding:8px 12px}.top-actions{gap:6px;flex-wrap:wrap;justify-content:flex-end}.duty-label{display:none}.duty-controls button{padding:5px 6px;font-size:8px}}
 </style>
-</head>
+<link rel="stylesheet" href="/cad/operations.css"></head>
 <body>
 <div class="shell">
 <aside class="sidebar">
@@ -262,7 +262,7 @@ async function checkCadAccess(){
   $("incidents-list").innerHTML='<div class="empty">'+esc(payload.error||"Sign in and verify your Roblox account to view shared incidents.")+'</div>';
  }catch(error){state.cadAccess=false;setCadAccess("error","INCIDENT SYNC OFFLINE");$("incidents-list").innerHTML='<div class="empty">'+esc(error.message||"Shared incident service unavailable.")+'</div>';}
 }
-function setView(view){document.querySelectorAll(".cad-card.detached").forEach(card=>{card.classList.remove("detached");const button=card.querySelector("[data-detach]");if(button)button.textContent="Open Pop up";});document.querySelector(".shell").classList.toggle("map-mode",view==="map");document.querySelectorAll(".section-view").forEach(el=>el.classList.toggle("active",el.id==="view-"+view));document.querySelectorAll("[data-view]").forEach(el=>el.classList.toggle("active",el.dataset.view===view));$("crumb-current").textContent=pageInfo[view][0];$("page-title").textContent=pageInfo[view][1];$("page-description").textContent=pageInfo[view][2];window.scrollTo({top:0,behavior:"smooth"});}
+window.cadRegisterView=(name,info)=>{pageInfo[name]=info;};window.cadSelectView=view=>setView(view);function setView(view){document.querySelectorAll(".cad-card.detached").forEach(card=>{card.classList.remove("detached");const button=card.querySelector("[data-detach]");if(button)button.textContent="Open Pop up";});document.querySelector(".shell").classList.toggle("map-mode",view==="map");document.querySelectorAll(".section-view").forEach(el=>el.classList.toggle("active",el.id==="view-"+view));document.querySelectorAll("[data-view]").forEach(el=>el.classList.toggle("active",el.dataset.view===view));$("crumb-current").textContent=pageInfo[view][0];$("page-title").textContent=pageInfo[view][1];$("page-description").textContent=pageInfo[view][2];window.scrollTo({top:0,behavior:"smooth"});window.dispatchEvent(new CustomEvent("cad:view",{detail:view}));}
 function parsePlayerId(player){const parts=String(player??"").split(":");return parts.length>1?parts[parts.length-1]:"";}
 function playerName(player){return String(player??"Unknown").split(":")[0];}
 function teamClass(team){const t=String(team??"").toLowerCase();if(t.includes("police"))return"police";if(t.includes("sheriff"))return"sheriff";if(t.includes("fire"))return"fire";if(t.includes("ems")||t.includes("medical"))return"ems";return"other";}
@@ -285,12 +285,16 @@ function worldCoordinate(percent,offset){
  const sourcePixel=rasterPixel*(ERLC_MAP_SOURCE_PIXELS/ERLC_MAP_PIXELS);
  return Math.round((sourcePixel-offset)/ERLC_API_COORDINATE_SCALE);
 }
-function playerPosition(player){const loc=player&&player.Location;if(!loc)return null;const x=Number(loc.LocationX),z=Number(loc.LocationZ);if(!Number.isFinite(x)||!Number.isFinite(z))return null;return coordinatePercent(x,z);}
+window.cadMapPoint=(x,y)=>({x:worldCoordinate(x,ERLC_MAP_X_OFFSET),z:worldCoordinate(y,ERLC_MAP_Z_OFFSET)});function playerPosition(player){const loc=player&&player.Location;if(!loc)return null;const x=Number(loc.LocationX),z=Number(loc.LocationZ);if(!Number.isFinite(x)||!Number.isFinite(z))return null;return coordinatePercent(x,z);}
 function callPosition(call){const p=call&&call.Position;if(!Array.isArray(p)||p.length<2)return null;const x=Number(p[0]),z=Number(p[1]);if(!Number.isFinite(x)||!Number.isFinite(z))return null;return coordinatePercent(x,z);}
 function visiblePlayers(){const q=$("search").value.trim().toLowerCase();return state.players.filter(p=>(String(p.Player||"")+" "+String(p.Callsign||"")+" "+String(p.Team||"")+" "+String(p.Location?.PostalCode||"")+" "+String(p.Location?.StreetName||"")).toLowerCase().includes(q));}
 function visibleCalls(){const q=$("search").value.trim().toLowerCase();return state.calls.filter(c=>(String(c.Description||"")+" "+String(c.Team||"")+" "+String(c.PositionDescriptor||"")+" "+String(c.CallNumber||"")).toLowerCase().includes(q));}
-function mapMarkerMarkup(){
+let opsMapCalls=[],opsRoute=null;window.cadFocusCall=(x,z,unitId)=>{opsRoute={x,z,unitId};setView("map");state.zoom=3;const p=coordinatePercent(x,z);state.cameraX=p.x/100-.5;state.cameraY=p.y/100-.5;clampCamera();applyAllMapTransforms();for(const id of ["map-full","map-preview","map-incidents"])renderMap($(id));};window.addEventListener("cad:map-calls",e=>{opsMapCalls=e.detail||[];renderMap($("map-preview"));renderMap($("map-full"));renderMap($("map-incidents"));});function mapMarkerMarkup(){
  const markers=[];
+ if(opsRoute&&opsRoute.unitId){
+   const unit=state.players.find(p=>parsePlayerId(p.Player)===opsRoute.unitId),from=unit&&playerPosition(unit),to=coordinatePercent(opsRoute.x,opsRoute.z);
+   if(from)markers.push('<svg class="ops-map-route" viewBox="0 0 100 100" preserveAspectRatio="none" aria-label="Straight line to call"><line x1="'+from.x+'" y1="'+from.y+'" x2="'+to.x+'" y2="'+to.y+'"/></svg>');
+ }
  for(const p of state.players){
   const pos=playerPosition(p);if(!pos)continue;
   const label=playerName(p.Player),callsign=String(p.Callsign||"").trim(),team=String(p.Team||"Unknown team");
@@ -300,7 +304,7 @@ function mapMarkerMarkup(){
   const accessibleLabel=[label,callsign||"No callsign",team,location].filter(Boolean).join(" • ");
   markers.push('<button class="player-marker '+teamClass(p.Team)+tooltipSide+'" type="button" aria-label="'+esc(accessibleLabel)+'" style="left:'+pos.x+'%;top:'+pos.y+'%"><span class="player-tooltip"><strong>'+esc(label)+'</strong><span>'+esc((callsign||"No callsign")+" • "+team)+'</span>'+(location?'<small>'+esc(location)+'</small>':'')+'</span></button>');
  }
- for(const c of state.calls){const pos=callPosition(c);if(!pos)continue;markers.push('<span class="call-marker" title="'+esc("Call "+(c.CallNumber??"")+" • "+(c.Description||c.PositionDescriptor||"Emergency call"))+'" style="left:'+pos.x+'%;top:'+pos.y+'%"></span>');}
+ for(const c of opsMapCalls){const pos=coordinatePercent(c.x,c.z);markers.push('<span class="call-marker" title="'+esc(c.number+" · "+c.title)+'" style="left:'+pos.x+'%;top:'+pos.y+'%"></span>');}for(const c of state.calls){const pos=callPosition(c);if(!pos)continue;markers.push('<span class="call-marker" title="'+esc("Call "+(c.CallNumber??"")+" • "+(c.Description||c.PositionDescriptor||"Emergency call"))+'" style="left:'+pos.x+'%;top:'+pos.y+'%"></span>');}
  for(const incident of state.incidents.filter(item=>item.status!=="resolved")){markers.push('<span class="incident-marker '+esc(incident.priority)+'" title="'+esc(incident.title+" • "+incident.priority.toUpperCase()+(incident.backup?" • Backup: "+incident.backupType:""))+'" style="left:'+incident.x+'%;top:'+incident.y+'%">!</span>');}
  return markers.join("");
 }
@@ -322,7 +326,7 @@ function setCameraZoom(nextZoom,anchorX=0.5,anchorY=0.5){
  clampCamera();
  applyAllMapTransforms();
 }
-function resetCamera(){
+function resetCamera(){opsRoute=null;for(const id of ["map-full","map-preview","map-incidents"])renderMap($(id));
  state.zoom=1;
  state.cameraX=0;
  state.cameraY=0;
@@ -660,5 +664,5 @@ setInterval(()=>{if(!document.hidden)checkCadAccess();},120000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){if(Date.now()>=state.nextRefreshAt)refresh();checkCadAccess();loadIncidents();}});
 })();
 </script>
-</body>
+<script type="module" src="/cad/operations.js"></script></body>
 </html>

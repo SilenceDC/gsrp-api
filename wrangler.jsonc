@@ -39,6 +39,10 @@
       {
         "name": "COLLABORATIVE_DOCUMENTS",
         "class_name": "CollaborativeDocument"
+      },
+      {
+        "name": "CAD_RADIO",
+        "class_name": "CadRadio"
       }
     ]
   },
@@ -48,6 +52,15 @@
       "new_sqlite_classes": [
         "CollaborativeDocument"
       ]
+    },
+    {
+      "tag": "v2-cad-radio",
+      "new_sqlite_classes": ["CadRadio"]
     }
-  ]
+  ],
+  "r2_buckets": [
+    { "binding": "BODYCAM_BUCKET", "bucket_name": "gsrp-cad-bodycams" }
+  ],
+  "ai": { "binding": "AI" },
+  "triggers": { "crons": ["* * * * *"] }
 }

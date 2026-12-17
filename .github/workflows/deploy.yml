@@ -44,6 +44,8 @@ jobs:
       - run: npm run build
       - run: npm run typecheck
       - run: node scripts/check-cad.mjs
+      - run: node scripts/check-cad-operations.mjs
+      - run: node --check public/cad/operations.js && node --check public/cad/operations-admin.js && node --check public/cad/operations-radio.js
       - run: node scripts/check-map.mjs
 
   deploy:
@@ -77,6 +79,12 @@ jobs:
         run: npm run typecheck
       - name: CAD live integration validation
         run: node scripts/check-cad.mjs
+      - name: CAD operations validation
+        run: |
+          node scripts/check-cad-operations.mjs
+          node --check public/cad/operations.js
+          node --check public/cad/operations-admin.js
+          node --check public/cad/operations-radio.js
       - name: Official ER:LC map validation
         run: node scripts/check-map.mjs
       - name: Require database and platform administrator configuration
@@ -118,6 +126,13 @@ jobs:
         run: printf '%s' "$ERLC_SERVER_KEY" | npx wrangler secret put ERLC_SERVER_KEY --name gsrp-api
       - name: Verify database migrations against a clean database
         run: node scripts/check-migrations.mjs
+      - name: Ensure private bodycam storage exists
+        run: |
+          set -euo pipefail
+          buckets=$(npx wrangler r2 bucket list)
+          if ! printf '%s\n' "$buckets" | grep -Fq 'gsrp-cad-bodycams'; then
+            npx wrangler r2 bucket create gsrp-cad-bodycams
+          fi
       - name: Apply database migrations
         run: npm run migrate
       - name: Deploy API, website, and CAD assets

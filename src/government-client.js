@@ -46,8 +46,7 @@ let documentPreviewMode = false;
 
 const platformPermissionChoices = [
   ["agencies.read", "View all departments"],
-  ["agencies.create", "Create departments"],
-  ["agencies.manage", "Edit, archive and restore departments"],
+  ["agencies.manage", "Edit department settings"],
   ["documents.read", "View government documents"],
   ["documents.create", "Create government documents"],
   ["documents.edit", "Edit government document drafts"],
@@ -301,7 +300,7 @@ function renderPlatformRoleSettings() {
 }
 function renderAgencies() {
   const agency = selectedAgency();
-  const canCreateDepartment = hasPlatformPermission("agencies.create");
+  const canCreateDepartment = state.platformOwner;
   const canManageDepartments = hasPlatformPermission("agencies.manage");
   let admin = "";
   if (canCreateDepartment) {
@@ -319,9 +318,9 @@ function renderAgencies() {
     ? '<section class="panel"><div class="panel-heading"><div><h2>Department settings</h2><p>Update the department name and invitation link.</p></div><span class="pill">' + esc(agency.agency_status || "active") + '</span></div>' +
       '<form id="agency-settings-form" class="form-grid"><label>Department name<input class="field" name="name" required maxlength="80" value="' + esc(agency.name) + '"></label>' +
       '<label>Discord invite code or link<input class="field" name="discordInviteUrl" maxlength="120" value="' + esc(agency.discord_invite_url || "") + '" placeholder="discord.gg/example"></label>' +
-      '<label>Status<select class="field" name="agencyStatus"><option value="active"' + (agency.agency_status === "active" ? " selected" : "") + '>Active</option><option value="archived"' + (agency.agency_status === "archived" ? " selected" : "") + '>Archived</option></select></label>' +
+      (state.platformOwner ? '<label>Status<select class="field" name="agencyStatus"><option value="active"' + (agency.agency_status === "active" ? " selected" : "") + '>Active</option><option value="archived"' + (agency.agency_status === "archived" ? " selected" : "") + '>Archived</option></select></label>' : '') +
       '<div class="form-actions"><button class="button button-secondary">Save settings</button>' +
-      (agency.agency_status === "archived" ? '<button type="button" class="button button-primary" data-restore-agency="' + esc(agency.id) + '">Restore department</button><button type="button" class="button button-danger" data-permanent-delete-agency="' + esc(agency.id) + '">Delete empty department</button>' : '<button type="button" class="button button-danger" data-delete-agency="' + esc(agency.id) + '">Archive department</button>') +
+      (state.platformOwner ? (agency.agency_status === "archived" ? '<button type="button" class="button button-primary" data-restore-agency="' + esc(agency.id) + '">Restore department</button><button type="button" class="button button-danger" data-permanent-delete-agency="' + esc(agency.id) + '">Delete empty department</button>' : '<button type="button" class="button button-danger" data-delete-agency="' + esc(agency.id) + '">Archive department</button>') : '') +
       '</div></form></section>'
     : "";
   return '<div class="page-heading agency-page-heading"><div><div class="eyebrow">DEPARTMENT WORKSPACE</div><h1>' + esc(agency.name) + '</h1><p>Manage the roster, rank hierarchy and department records.</p></div><select id="agency-selector" class="field agency-select">' + agencyOptions() + '</select></div>' + admin + settings +

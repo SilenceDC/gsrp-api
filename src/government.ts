@@ -77,8 +77,7 @@ const agencyDiscordEvents = ["application","promotion","demotion","infraction","
 const agencyDiscordPermissions = ["agency.members.read","agency.members.manage","agency.roles.manage","applications.manage","applications.review","documents.read","documents.create","documents.edit","documents.submit","documents.approve","documents.publish","documents.delete","personnel.read","personnel.read_self","personnel.write","personnel.promote","personnel.demote","personnel.infraction","personnel.strike","personnel.suspension","personnel.commendation","personnel.terminate","personnel.resignation","personnel.leave_of_absence","personnel.transfer","personnel.appeals.review"];
 const platformPermissionOptions = [
   { key: "agencies.read", label: "View all departments" },
-  { key: "agencies.create", label: "Create departments" },
-  { key: "agencies.manage", label: "Edit, archive and restore departments" },
+  { key: "agencies.manage", label: "Edit department settings" },
   { key: "documents.read", label: "View government documents" },
   { key: "documents.create", label: "Create government documents" },
   { key: "documents.edit", label: "Edit government document drafts" },
@@ -156,7 +155,7 @@ async function hasAnyAgencyDiscordPermission(db:Db,env:GovernmentEnv,discordId:s
  for(const [guildId,roleIds] of grouped){const roles=await discordMemberRoles(env,guildId,discordId);if(roleIds.some(roleId=>roles.has(roleId)))return true;}
  return false;
 }
-async function hasAgencyPermission(db:Db,env:GovernmentEnv,discordId:string,agencyId:string,permission:string):Promise<boolean>{
+export async function hasAgencyPermission(db:Db,env:GovernmentEnv,discordId:string,agencyId:string,permission:string):Promise<boolean>{
  const result=await db.execute({sql: `SELECT ar.permissions_json FROM agency_memberships am JOIN agency_roles ar ON ar.id=am.agency_role_id JOIN agencies a ON a.id=am.agency_id WHERE am.agency_id=? AND am.user_id=? AND am.membership_status='active' AND a.agency_status='active' LIMIT 1`,args:[agencyId,"discord:"+discordId]});
  if(result.rows.length){try{const permissions=JSON.parse(String(result.rows[0].permissions_json??"[]")) as unknown;if(Array.isArray(permissions)&&(permissions.includes("*")||permissions.includes(permission)||permissions.includes(permission.split(".")[0]+".*")))return true;}catch{}}
  return hasAgencyDiscordPermission(db,env,discordId,agencyId,permission);
@@ -318,6 +317,7 @@ async function hasPlatformPermission(db: Db, env: GovernmentEnv, discordId: stri
     await ensurePlatformAdmin(db, discordId);
     return true;
   }
+  if(permission==="agencies.create")return false;
   return (await platformPermissionsForUser(db, env, discordId)).includes(permission);
 }
 
@@ -327,7 +327,7 @@ async function hasAnyPlatformPermission(db: Db, env: GovernmentEnv, discordId: s
     return true;
   }
   const granted = new Set(await platformPermissionsForUser(db, env, discordId));
-  return permissions.some(permission => granted.has(permission));
+  return permissions.some(permission => permission!=="agencies.create"&&granted.has(permission));
 }
 
 async function hasPlatformAdminAccess(db: Db, env: GovernmentEnv, discordId: string): Promise<boolean> {
@@ -486,16 +486,17 @@ async function createAgency(db:Db,env:GovernmentEnv,discordId:string,body:Record
 
 async function manageAgency(request:Request,db:Db,env:GovernmentEnv,discordId:string,agencyId:string):Promise<Response>{
  if(!(await hasPlatformPermission(db,env,discordId,"agencies.manage")))return response({ok:false,error:"You do not have a Government role with permission to manage departments."},403);
+ if(request.method==="DELETE"&&!isPlatformAdmin(env,discordId))return response({ok:false,error:"Only the platform owner can archive or delete departments."},403);
  const current=await db.execute({sql:"SELECT id,name,agency_status FROM agencies WHERE id=?",args:[agencyId]});
  if(!current.rows.length)return response({ok:false,error:"Department not found."},404);
  if(request.method==="DELETE"){
   if(new URL(request.url).searchParams.get("permanent")==="true"){
    if(String(current.rows[0].agency_status)!=="archived")return response({ok:false,error:"Archive the department before permanently deleting it."},409);
    const deleted=await db.execute({
-    sql:"DELETE FROM agencies WHERE id=? AND NOT EXISTS(SELECT 1 FROM agency_memberships WHERE agency_id=?) AND NOT EXISTS(SELECT 1 FROM units WHERE agency_id=?) AND NOT EXISTS(SELECT 1 FROM incident_agencies WHERE agency_id=?) AND NOT EXISTS(SELECT 1 FROM government_documents WHERE agency_id=?) AND NOT EXISTS(SELECT 1 FROM agency_applications WHERE agency_id=?) AND NOT EXISTS(SELECT 1 FROM agency_personnel_actions WHERE agency_id=?)",
-    args:[agencyId,agencyId,agencyId,agencyId,agencyId,agencyId,agencyId]
+    sql:"DELETE FROM agencies WHERE id=? AND NOT EXISTS(SELECT 1 FROM agency_memberships WHERE agency_id=?) AND NOT EXISTS(SELECT 1 FROM units WHERE agency_id=?) AND NOT EXISTS(SELECT 1 FROM incident_agencies WHERE agency_id=?) AND NOT EXISTS(SELECT 1 FROM government_documents WHERE agency_id=?) AND NOT EXISTS(SELECT 1 FROM agency_applications WHERE agency_id=?) AND NOT EXISTS(SELECT 1 FROM agency_personnel_actions WHERE agency_id=?) AND NOT EXISTS(SELECT 1 FROM cad_ops_records WHERE agency_id=?) AND NOT EXISTS(SELECT 1 FROM cad_ops_templates WHERE agency_id=?) AND NOT EXISTS(SELECT 1 FROM cad_ops_shouts WHERE agency_id=?) AND NOT EXISTS(SELECT 1 FROM cad_ops_role_grants WHERE agency_id=?)",
+    args:[agencyId,agencyId,agencyId,agencyId,agencyId,agencyId,agencyId,agencyId,agencyId,agencyId,agencyId]
    });
-   if(!Number(deleted.rowsAffected||0))return response({ok:false,error:"This department has members, units, incidents, applications, documents or personnel history. It can be archived and restored instead of permanently deleted."},409);
+   if(!Number(deleted.rowsAffected||0))return response({ok:false,error:"This department has linked records or history. Archive it instead of permanently deleting it."},409);
    await audit(db,discordId,"agency.deleted","agency",agencyId,{name:current.rows[0].name,permanent:true});
    return response({ok:true,id:agencyId,deleted:true});
   }
@@ -508,6 +509,7 @@ async function manageAgency(request:Request,db:Db,env:GovernmentEnv,discordId:st
  if(!body)return response({ok:false,error:"Invalid department settings."},400);
  const name=body.name===undefined?String(current.rows[0].name):String(body.name).trim();
  const agencyStatus=body.agencyStatus===undefined?String(current.rows[0].agency_status):String(body.agencyStatus);
+ if(agencyStatus!==String(current.rows[0].agency_status)&&!isPlatformAdmin(env,discordId))return response({ok:false,error:"Only the platform owner can change department status."},403);
  if(name.length<2||name.length>80)return response({ok:false,error:"Department name must be between 2 and 80 characters."},400);
  if(!["active","archived"].includes(agencyStatus))return response({ok:false,error:"Choose a valid department status."},400);
  const invite=body.discordInviteUrl===undefined?null:normalizeDiscordInvite(body.discordInviteUrl);
